@@ -1,0 +1,95 @@
+/* Aula NEO · Gestión NEO (zona privada de la directiva, «Mis documentos» y gestoría) */
+.gestion aside { background: var(--tinta); color: #fff; }
+.gestion aside a, .gestion aside .marca span { color: #fff; }
+.gestion aside nav a.activo { background: var(--turquesa); color: var(--tinta); }
+.gestion aside nav a:hover:not(.activo) { background: rgba(255,255,255,.08); }
+.gestion aside .papel { opacity: .25; }
+.g-zona { font-weight: 800; font-size: 12px; margin-top: -12px; color: var(--lima); }
+.g-num { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 11px; background: var(--rosa); color: #fff; font-size: 12px; margin-left: 6px; }
+.g-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+.g-h2 { margin: 6px 0 0; font-weight: 900; font-size: 16px; text-transform: uppercase; }
+.g-dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; }
+.g-destacado { box-shadow: 6px 6px 0 var(--verde); }
+.g-ok { background: #F3F8DF; border: 2px solid var(--verde); border-radius: 16px; padding: 12px 16px; font-weight: 600; line-height: 1.5; }
+.g-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid #E3F4F6; }
+.g-fila:first-of-type { border-top: 0; }
+.g-act { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px; font-size: 14px; line-height: 1.45; padding: 6px 0; border-top: 1px solid #F0F9FA; }
+@media (max-width: 520px) { .g-act { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+.g-estado { display: inline-block; font-weight: 800; font-size: 12px; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+.e-guardado { background: #E3F4F6; color: #135E66; } .e-enviado { background: #FDF4DE; color: #6B4A04; } .e-revisa { background: #FDEDF1; color: #A3233F; } .e-firmado { background: #F3F8DF; color: #3E5A10; }
+.g-filtros { display: flex; flex-wrap: wrap; gap: 8px; }
+.g-filtros a { text-decoration: none; font-weight: 800; font-size: 14px; padding: 10px 16px; border-radius: 999px; background: #fff; min-height: 44px; display: inline-flex; align-items: center; }
+.g-filtros a.activo { background: var(--tinta); color: #fff; }
+.g-check { display: flex; gap: 10px; align-items: center; font-weight: 700; line-height: 1.4; }
+.g-check input { width: 22px; height: 22px; flex: none; accent-color: var(--tinta); }
+.g-baja td { opacity: .55; }
+.g-doc { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 960px) { .g-doc { grid-template-columns: minmax(0, 1fr); } }
+.g-lado { display: flex; flex-direction: column; gap: 14px; }
+.visor { display: flex; flex-direction: column; gap: 14px; min-height: 200px; }
+.visor canvas { display: block; background: #fff; border-radius: 6px; box-shadow: 0 2px 0 rgba(11,46,50,.06), 0 10px 28px rgba(11,46,50,.12); }
+.mini { width: 92px; min-height: 120px; background: #F0F9FA; border-radius: 6px; overflow: hidden; }
+.mini canvas { display: block; width: 100%; height: auto; }
+.gestion select, .g-lado select, td select { min-height: 44px; padding: 8px 12px; border: 2px solid var(--turquesa-borde); border-radius: 12px; font-size: 15px; background: #F2FBFC; max-width: 100%; }
+.g-probar { border: 2px dashed var(--turquesa); }
+details.bloque summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.e-revisa { background: #FDEDF1; color: #A3233F; }
+.firma-caja { position: relative; border: 2px dashed var(--turquesa); border-radius: 16px; background: #F2FBFC; height: 184px; overflow: hidden; }
+.firma-caja canvas { display: block; width: 100%; height: 180px; touch-action: none; cursor: crosshair; position: relative; z-index: 1; }
+.firma-guia { position: absolute; left: 18px; bottom: 34px; right: 18px; border-top: 2px solid var(--turquesa-borde); padding-top: 6px; font-weight: 700; font-size: 13px; color: var(--gris); pointer-events: none; }
+.firma-caja.firmado .firma-guia { color: transparent; }
+.g-firma-img { max-width: 280px; background: #F2FBFC; border-radius: 12px; padding: 6px; }
+/* página pública de firma */
+.g-pub-cab { padding: 22px 0 34px; border-radius: 0 0 28px 28px; }
+.g-pub-cab .cont { display: flex; flex-direction: column; gap: 18px; }
+.g-pub-cab .marca span { color: #fff; }
+.g-pub { display: flex; flex-direction: column; gap: 16px; padding-top: 20px; padding-bottom: 40px; width: 100%; }
+.g-pasos { margin: 0; padding-left: 0; list-style: none; counter-reset: paso; display: flex; flex-direction: column; gap: 14px; }
+.g-pasos > li { counter-increment: paso; position: relative; padding-left: 40px; display: flex; flex-direction: column; gap: 6px; line-height: 1.45; }
+.g-pasos > li::before { content: counter(paso); position: absolute; left: 0; top: -2px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; font-size: 14px; background: var(--turquesa-claro); }
+.g-pasos > li.hecho::before { content: '✓'; background: var(--verde); color: #fff; }
+.g-mini-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.g-mini-form input[type=file] { font-size: 14px; max-width: 100%; }
+.g-mini-form .aviso-error { flex-basis: 100%; margin: 0; }
+.g-firmas { margin: 4px 0 0; padding-left: 18px; list-style: disc; line-height: 1.6; font-size: 14px; }
+/* Contratos */
+.g-progreso { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 4px; }
+.g-punto { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 13px; font-weight: 900; border: 3px solid var(--turquesa-borde); background: #fff; color: #fff; flex: none; }
+.g-punto.ok { background: var(--verde); border-color: var(--verde); }
+.g-punto-t { font-size: 12px; font-weight: 700; color: var(--gris); margin-right: 10px; }
+.g-barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; background: #fff; border-radius: 18px; padding: 12px 16px; box-shadow: 6px 6px 0 var(--amarillo); }
+.g-subir { cursor: pointer; }
+.g-ayuda summary { cursor: pointer; font-weight: 800; min-height: 32px; display: flex; align-items: center; }
+.g-ayuda ol { margin: 8px 0; padding-left: 20px; line-height: 1.6; }
+details.g-ayuda { background: rgba(255,255,255,.6); border-radius: 14px; padding: 8px 14px; }
+.g-vacio-grande { padding: 28px; text-align: center; font-size: 16px; }
+table.g-contratos { min-width: 640px; }
+/* Resumen */
+.g-tareas { display: flex; flex-direction: column; gap: 10px; }
+.g-tarea { display: flex; align-items: center; justify-content: space-between; gap: 14px; background: #fff; border-radius: 18px; padding: 14px 16px; text-decoration: none; font-weight: 700; font-size: 16px; line-height: 1.35; }
+.g-tarea:hover { box-shadow: 0 0 0 2px var(--turquesa-borde); }
+.g-al-dia { background: #F3F8DF; color: #3E5A10; }
+.g-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 12px; }
+.g-tile { background: #fff; border-radius: 18px; padding: 16px; text-decoration: none; display: flex; flex-direction: column; gap: 4px; box-shadow: 4px 4px 0 var(--turquesa-borde); }
+.g-tile b { font-size: 28px; font-weight: 900; }
+.g-tile span { font-weight: 700; font-size: 14px; color: var(--gris); }
+/* Personal y socios */
+.g-doc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.g-doc-chip { font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+.g-doc-chip.ok { background: #F3F8DF; color: #3E5A10; } .g-doc-chip.pend { background: #FDF4DE; color: #6B4A04; } .g-doc-chip.falta { background: #FDEDF1; color: #A3233F; }
+.g-entrega { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 10px 12px; padding: 10px 0; border-top: 1px solid #E3F4F6; }
+.g-entrega:first-of-type { border-top: 0; }
+.g-entrega-t { display: flex; flex-direction: column; }
+.g-entrega .aviso-error { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 520px) { .g-entrega { grid-template-columns: 28px minmax(0, 1fr); } .g-entrega .acciones { grid-column: 2; } }
+.g-datos { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 0; font-size: 15px; }
+.g-datos dt { font-weight: 800; color: var(--gris); } .g-datos dd { margin: 0; }
+.g-form { display: flex; flex-direction: column; margin-top: 10px; }
+.g-tabla-simple { min-width: 0; font-size: 14px; } .g-tabla-simple td, .g-tabla-simple th { padding: 8px 10px; }
+.g-mini-form select, .g-mini-form input[type=number] { min-height: 44px; border-radius: 12px; border: 2px solid var(--turquesa-borde); padding: 6px 10px; font-size: 15px; background: #F2FBFC; }
+.g-wa { display: flex; flex-wrap: wrap; gap: 8px; }
+.g-wa a.hecho { background: #F3F8DF; box-shadow: none; }
+.casillas input[type=radio] { width: 20px; height: 20px; accent-color: var(--tinta); }
+.gestion aside nav a.g-salir-aula { margin-top: 18px; font-size: 13px; opacity: .8; }
+.g-relleno { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.g-img-doc { width: 100%; border-radius: 8px; background: #fff; box-shadow: 0 10px 28px rgba(11,46,50,.12); }
