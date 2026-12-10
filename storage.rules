@@ -1,0 +1,22 @@
+rules_version = '2';
+// Reglas de Storage del Aula NEO. Se copian en Firebase → Storage → Reglas → Publicar.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function rol() { return /databases/(default)/documents/roles/$(request.auth.uid); }
+    function directiva() { return request.auth != null && firestore.exists(rol()) && firestore.get(rol()).data.gestion == true; }
+    function enlace(t) { return request.auth != null && firestore.exists(/databases/(default)/documents/firmas/$(t)); }
+
+    // Documentos de Gestión NEO (nóminas, contratos, LOPD, anexos): solo la directiva.
+    match /gestion/{archivo=**} {
+      allow read, delete: if directiva();
+      allow create, update: if directiva() && request.resource.size < 25 * 1024 * 1024;
+    }
+    // Documento de cada enlace de firma: quien tiene el enlace lo lee y sube su copia rellenada o firmada.
+    match /firmas/{t}/{archivo} {
+      allow read: if enlace(t);
+      allow delete: if directiva();
+      allow create, update: if directiva() || (enlace(t) && archivo in ['relleno.pdf', 'firmada.pdf']
+        && request.resource.size < 20 * 1024 * 1024 && request.resource.contentType == 'application/pdf');
+    }
+  }
+}

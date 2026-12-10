@@ -1,0 +1,80 @@
+rules_version = '2';
+// Reglas de Firestore del Aula NEO. Se copian en Firebase → Firestore Database → Reglas → Publicar.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function dentro() { return request.auth != null; }
+    function rutaRol() { return /databases/$(db)/documents/roles/$(request.auth.uid); }
+    function equipo() { return dentro() && exists(rutaRol()) && get(rutaRol()).data.equipo == true; }
+    function directiva() { return dentro() && exists(rutaRol()) && get(rutaRol()).data.gestion == true; }
+    function suyo() { return resource == null || resource.data.uid == request.auth.uid; }
+    function arranque() { return /databases/$(db)/documents/ajustes/arranque; }
+
+    // Primera cuenta de la directiva: solo se puede crear una vez.
+    match /ajustes/arranque {
+      allow get: if true;
+      allow create: if dentro() && !exists(arranque()) && request.resource.data.uid == request.auth.uid
+        && getAfter(rutaRol()).data.gestion == true;
+    }
+
+    // Roles: equipo (panel del aula) y gestion (directiva).
+    match /roles/{uid} {
+      allow get: if dentro() && (request.auth.uid == uid || equipo());
+      allow list: if equipo();
+      allow create: if (dentro() && request.auth.uid == uid && !exists(arranque()) && getAfter(arranque()).data.uid == uid)
+        || directiva()
+        || (equipo() && request.resource.data.gestion == false);
+      allow update: if directiva();
+      allow delete: if directiva() || (equipo() && resource.data.gestion == false);
+    }
+
+    // Personas del aula (sin contraseñas) y contraseñas generadas (solo el equipo).
+    match /usuarios/{u} {
+      allow get: if dentro() && (equipo() || suyo());
+      allow list, create, update, delete: if equipo();
+    }
+    match /claves/{u} {
+      allow read, write: if equipo();
+    }
+    // Progreso en los cursos: cada persona el suyo; el equipo lo ve.
+    match /progreso/{u} {
+      allow get: if dentro() && (equipo() || suyo());
+      allow list, delete: if equipo();
+      allow create: if dentro() && request.resource.data.uid == request.auth.uid
+        && get(/databases/$(db)/documents/usuarios/$(u)).data.uid == request.auth.uid;
+      allow update: if dentro() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+    }
+    // Códigos de clase: quien tiene el código puede abrirlo; solo el equipo los ve todos y los crea.
+    match /grupos/{cod} {
+      allow get: if dentro();
+      allow list, write: if equipo();
+    }
+    // Alumnado que entra con código (sin datos personales): se abre con su clave de vuelta.
+    match /anon/{v} {
+      allow get: if dentro();
+      allow create, update: if dentro() && request.resource.data.keys().hasOnly(['datos'])
+        && request.resource.data.datos is string && request.resource.data.datos.size() < 300000;
+      allow list, delete: if equipo();
+    }
+
+    // Gestión NEO: solo la directiva.
+    match /g_meta/{id} { allow read, write: if directiva(); }
+    match /g_personal/{id} { allow read, write: if directiva(); }
+    match /g_socios/{id} { allow read, write: if directiva(); }
+    match /g_docs/{id} { allow read, write: if directiva(); }
+    match /g_lotes/{id} { allow read, write: if directiva(); }
+
+    // Enlaces de firma: quien tiene el enlace ve ese documento y solo puede marcarlo como abierto o firmado.
+    match /firmas/{t} {
+      allow get: if dentro();
+      allow list, create, delete: if directiva();
+      allow update: if directiva() || (dentro()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'visto', 'firmado', 'firmasCert', 'rellenado'])
+        && request.resource.data.estado in ['firma', 'visto', 'firmado', 'firma-neo']);
+    }
+
+    // Correos que envía la extensión «Trigger Email» desde info@neoasociacion.org.
+    match /mail/{id} {
+      allow create: if directiva();
+    }
+  }
+}

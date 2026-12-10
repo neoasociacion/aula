@@ -1,7 +1,6 @@
 /* Configuración del Aula NEO.
-   modoPrueba: muestra en la entrada los usuarios de ejemplo y guarda los datos solo en este navegador.
-   Cuando NEO tenga su proyecto de Firebase, aquí irá su configuración y modoPrueba pasará a false. */
+   modoPrueba: true  → usuarios de ejemplo y datos guardados solo en este navegador (para enseñar o probar).
+   modoPrueba: false → versión real con Firebase (firebase-config.js). */
 window.AULA_CONFIG = {
-  modoPrueba: true,
-  firebase: null
+  modoPrueba: false
 };

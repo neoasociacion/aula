@@ -255,3 +255,7 @@ select.hueco.mal, .par.mal select { border-color: var(--rosa); background: #FDED
 .bloque.oscuro::after { --m: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20140%2040%22%3E%3Cpath%20d%3D%22M4%2026%20C%2040%206%2C%2070%2036%2C%20136%2012%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22/%3E%3C/svg%3E"); background: #CDE07A; right: 16px; top: 14px; width: 80px; height: 22px; opacity: .7; }
 .clave .etiqueta, .opinion-b .etiqueta, .bloque.oscuro .etiqueta { padding-right: 90px; }
 .recursos a { background-image: url('img/papel.jpg') !important; background-size: cover !important; background-blend-mode: soft-light; }
+
+/* avisos de la conexión con Firebase */
+#nube-aviso{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:999;background:#0B2E32;color:#fff;padding:12px 18px;border-radius:14px;font-weight:700;font-size:15px;max-width:min(92vw,520px);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+#nube-aviso.malo{background:#B3203F}

@@ -36,14 +36,22 @@ const ESTADOS = { 'firma-neo': ['Falta la firma de NEO', 'e-revisa'], guardado: 
 const pill = d => { const [t, c] = ESTADOS[d.estado] || ['—', '']; return `<span class="g-estado ${c}">${t}</span>`; };
 
 /* ---------- datos ---------- */
-const D = () => { const m = A.leer(); if (!m.gestion || m.gestion.v !== VERSION) G.sembrar(m); return m.gestion; };
-G.necesitaSemilla = m => !m.gestion || m.gestion.v !== VERSION;
+const NUBE = () => window.NUBE && window.NUBE.activo ? window.NUBE : null;
+const D = () => {
+  const m = A.leer();
+  if (NUBE()) { if (!m.gestion) m.gestion = G.vacia(); return m.gestion; } /* con Firebase no hay datos de ejemplo */
+  if (!m.gestion || m.gestion.v !== VERSION) G.sembrar(m); return m.gestion;
+};
+G.VERSION = VERSION;
+G.vacia = () => ({ v: VERSION, config: { firmante: 'Juan Muñoz Galeote', cargo: 'Presidente', firmaNEO: null }, personal: [], socios: [], cuota: { importe: 20, nota: 'Cuota anual' }, docs: [], lotes: [], correos: [], envios: [], registro: [] });
+G.necesitaSemilla = m => !NUBE() && (!m.gestion || m.gestion.v !== VERSION);
 const guardar = () => A.guardar();
 const persona = id => D().personal.find(p => p.id === id) || null;
 const documento = id => D().docs.find(d => d.id === id) || null;
 const nombreP = p => p ? `${p.nombre} ${p.apellidos}` : 'Sin asignar';
 const actual = p => !p.fin || p.fin > Date.now();
 const tituloDoc = d => d.titulo || `${TIPOS[d.tipo]}${d.periodo && d.tipo === 'nomina' ? ' de ' + periodoTxt(d.periodo) : ''}`;
+G.tituloDoc = tituloDoc;
 const nuevoToken = () => { try { return Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); } catch (e) { return Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2); } };
 const enlaceFirma = d => A.urlAula() + '#/firmar/' + d.token;
 function apuntar(que) {
@@ -152,6 +160,8 @@ const ARCH = {
     await new Promise(ok => { try { const tx = db.transaction('pdf', 'readwrite'); tx.objectStore('pdf').clear(); tx.oncomplete = ok; tx.onerror = ok; } catch (e) { ok(); } });
   }
 };
+/* con Firebase, los archivos van a Storage (ver nube.js) */
+if (window.NUBE && window.NUBE.activo) { ARCH.poner = (id, b) => window.NUBE.archivos.poner(id, b); ARCH.coger = id => window.NUBE.archivos.coger(id); ARCH.vaciar = () => window.NUBE.archivos.vaciar(); }
 G.vaciarArchivos = () => ARCH.vaciar();
 
 /* ---------- librerías PDF (se cargan solo al usarlas) ---------- */
@@ -386,6 +396,34 @@ async function firmarNEOAlFinal(d) {
   await ARCH.poner(d.id + '-firmada', firmado); d.firmasCert = firmas; d.estado = 'firmado'; d.firmadoNEO = Date.now();
   apuntar(`Ha firmado con certificado ${tituloDoc(d)} de ${nombreP(persona(d.persona))}`); guardar();
 }
+/* con Firebase: trae lo que han hecho las personas en sus enlaces de firma (abrirlo, rellenarlo, firmarlo) */
+let reconciliando = null;
+G.reconciliar = function () {
+  if (!NUBE() || reconciliando) return reconciliando;
+  reconciliando = (async () => {
+    let cambio = false;
+    for (const d of D().docs.filter(x => x.publicado && x.publicado === x.token && (x.estado === 'firma' || x.estado === 'visto'))) {
+      try {
+        const f = await NUBE().leerFirma(d.publicado); if (!f) continue; const p = persona(d.persona);
+        if (f.visto && !d.visto) { d.visto = f.visto; if (d.estado === 'firma') d.estado = 'visto'; D().registro.unshift({ fecha: f.visto, quien: nombreP(p), que: `Ha abierto el enlace de firma de ${tituloDoc(d)}` }); cambio = true; }
+        if (f.estado !== 'firmado' && f.estado !== 'firma-neo') continue;
+        const firmada = await NUBE().bajarFirma(d.publicado, 'firmada.pdf'); if (!firmada) continue;
+        let orig = await bytesOriginal(d);
+        if (f.rellenado) { const rel = await NUBE().bajarFirma(d.publicado, 'relleno.pdf'); if (rel) { await ARCH.poner(d.id + '-relleno', rel); d.rellenado = true; orig = rel; } }
+        /* se vuelve a comprobar aquí: mismo documento y una firma más que antes */
+        const firmas = await firmasPDF(firmada).catch(() => []);
+        const rellenadoFuera = d.rellenable && !neoPrimero(d) && firmas.length > 0;
+        if ((!orig || !empiezaIgual(orig, firmada)) && !rellenadoFuera) { d.avisoFirma = 'El PDF que llegó no coincide con el enviado. Vuelve a pedir la firma.'; cambio = true; continue; }
+        if (firmas.length <= (d.firmasNEO || []).length) continue;
+        await ARCH.poner(d.id + '-firmada', firmada);
+        d.firmasCert = firmas; d.estado = neoDespues(d) ? 'firma-neo' : 'firmado'; d.firmado = f.firmado || Date.now(); delete d.avisoFirma;
+        D().registro.unshift({ fecha: d.firmado, quien: nombreP(p), que: `Ha firmado con certificado ${tituloDoc(d)}` }); cambio = true;
+      } catch (e) { console.warn('No se pudo comprobar el enlace', d.id, e); }
+    }
+    if (cambio) { guardar(); if (/^#\/gestion/.test(location.hash)) A.pintar(true); }
+  })().finally(() => { reconciliando = null; });
+  return reconciliando;
+};
 async function firmarComoNEO(d) {
   const bytes = await bytesOriginal(d); if (!bytes) throw new Error('No se encuentra el PDF en este navegador.');
   const firmado = await firmarConCertificado(bytes, 'Firma de Asociación NEO');
@@ -496,7 +534,7 @@ const sinAcceso = () => `<div class="turq entrar"><div class="papel"></div><div 
   <p style="margin:0;line-height:1.5">Gestión NEO es solo para la directiva o para quien ella autorice. Si necesitas acceso, pídeselo a la directiva.</p><a class="btn ancho" href="#/inicio">Volver al aula</a></div></div>`;
 let flash = '';
 const mostrarFlash = () => { const f = flash; flash = ''; return f ? `<div class="g-ok" role="status">${f}</div>` : ''; };
-const NOTA_CORREO = 'En esta prueba no sale ningún correo. En la versión real se envían solos desde el correo de NEO.';
+const NOTA_CORREO = window.NUBE && window.NUBE.activo ? 'Sale desde info@neoasociacion.org.' : 'En esta prueba no sale ningún correo. En la versión real se envían solos desde el correo de NEO.';
 
 /* ---------- vistas ---------- */
 function vDocumentos(filtro) {
@@ -804,7 +842,7 @@ function vEnvios() {
       <div class="acciones"><a class="btn pequeno" href="${mail}">Abrir en mi correo</a><button class="btn pequeno claro" data-gacc="copiar" data-t="${h(correos.map(x => x.email).join(', '))}">Copiar direcciones</button></div>` : ''}
       ${e.canal !== 'correo' ? `<p><b>Por WhatsApp (${conTel.length}):</b> pulsa cada nombre; se abre WhatsApp con el mensaje escrito y solo tienes que darle a enviar.</p>
       <div class="g-wa">${conTel.map(x => `<a class="btn pequeno claro" data-wa target="_blank" rel="noopener" href="https://wa.me/${telWa(x.tel)}?text=${encodeURIComponent(e.texto)}">${h(x.nombre)} ${h((x.apellidos || '').split(' ')[0])}</a>`).join('')}</div>` : ''}
-      <p class="nota">En esta prueba el correo se abre en vuestro programa de correo. En la versión real saldrá directamente desde la plataforma.</p></section>`;
+      <p class="nota">El correo se abre en vuestro programa de correo, con todas las direcciones en copia oculta.</p></section>`;
   }
   const hist = g.envios.length ? `<section class="bloque"><h3>Envíos anteriores</h3>${g.envios.slice(0, 10).map(e => `<div class="g-act"><span class="nota">${fCorta(e.fecha)}</span><span><b>${h(e.asunto)}</b> · ${h(e.grupos)} · ${e.n} personas</span></div>`).join('')}</section>` : '<div></div>';
   const ini = grupoInicial || 'personal'; grupoInicial = null;

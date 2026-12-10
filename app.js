@@ -44,7 +44,9 @@ const ONDA = `<svg class="deco" aria-hidden="true" width="100%" height="40" view
 /* ---------- datos (simulados en este navegador) ---------- */
 const CLAVE = 'aulaneo-datos-v1';
 let memoria = null;
+const NUBE = window.NUBE && window.NUBE.activo ? window.NUBE : null;
 function leer() {
+  if (NUBE) return NUBE.memoria();
   if (memoria) return memoria;
   try { memoria = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { memoria = null; }
   if (!memoria || !memoria.usuarios) memoria = semilla();
@@ -52,7 +54,7 @@ function leer() {
   if (window.GESTION && window.GESTION.necesitaSemilla(memoria)) { window.GESTION.sembrar(memoria); escribir(); }
   return memoria;
 }
-function escribir() { try { localStorage.setItem(CLAVE, JSON.stringify(memoria)); } catch (e) { /* sin almacenamiento: se queda en memoria */ } }
+function escribir() { if (NUBE) { if (NUBE.enFirma()) NUBE.guardarFirma(); else NUBE.guardar(); return; } try { localStorage.setItem(CLAVE, JSON.stringify(memoria)); } catch (e) { /* sin almacenamiento: se queda en memoria */ } }
 function semilla() {
   const ahora = Date.now();
   return {
@@ -611,7 +613,7 @@ function vAlta() {
       <label style="background:#E3F4F6"><input type="checkbox" name="perfil" value="profesional">Profesional</label>
       <label style="background:#FDEDF1"><input type="checkbox" name="perfil" value="familia">Familia</label>
       <label style="background:#FDF4DE"><input type="checkbox" name="perfil" value="alumnado">Alumnado</label>
-      <label style="background:#0B2E32;color:#fff"><input type="checkbox" name="equipo" value="1">Equipo NEO (acceso al panel)</label></div></fieldset>
+      <label style="background:#0B2E32;color:#fff"><input type="checkbox" name="equipo" value="1">Equipo NEO (acceso al panel)</label>${yo() && yo().gestion ? '<label style="background:#E04A6E;color:#fff"><input type="checkbox" name="gestion" value="1">Directiva (acceso a Gestión NEO)</label>' : ''}</div></fieldset>
     <div style="background:#FFFBF0;border:2px dashed #F2B840;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px">
       <label style="display:flex;gap:10px;align-items:center;font-weight:700"><input type="checkbox" name="menor" style="width:20px;height:20px;accent-color:#0B2E32">Es menor de edad</label>
       <label style="display:flex;gap:10px;align-items:center;font-weight:600"><input type="checkbox" name="consentimiento" style="width:20px;height:20px;accent-color:#0B2E32">La familia ha firmado el consentimiento (obligatorio si es menor)</label></div>
@@ -698,6 +700,7 @@ function ruta() {
   const us = yo();
   const [a, b, c] = partes;
   if (a === 'firmar' && window.GESTION) return window.GESTION.vFirmar(b);
+  if (!us && a === 'arranque' && NUBE) return vArranque();
   if (!us) return a === 'codigo' ? vCodigo(b) : vEntrar();
   if (a === 'bienvenida') return vBienvenida();
   if (window.GESTION && !us.anon) { const v = window.GESTION.ruta(partes, us); if (v != null) return v; }
@@ -730,7 +733,11 @@ function pintar(mantenerScroll) {
   const t = $app.querySelector('h1'); document.title = (t ? t.textContent + ' · ' : '') + 'Aula NEO';
   if (window.GESTION) window.GESTION.despues();
 }
-window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/panel/alta')) altaHecha = null; pintar(false); });
+window.addEventListener('hashchange', () => {
+  /* la página de firma carga solo los datos de ese enlace: al salir de ella o cambiar de enlace, se recarga la app */
+  if (NUBE && NUBE.enFirma()) { location.reload(); return; }
+  if (!location.hash.startsWith('#/panel/alta')) altaHecha = null; pintar(false);
+});
 
 /* ---------- acciones ---------- */
 function respuesta(el) { const c = curso(el.dataset.c); const m = c.modulos.find(x => x.id === el.dataset.m); const i = +el.dataset.i; return { c, m, i, b: m.bloques[i], p: DB.prog(yo().u, c.id), k: m.id + ':' + i }; }
@@ -739,14 +746,30 @@ $app.addEventListener('click', ev => {
   if (demo) { const [u, p] = demo.dataset.demo.split('|'); $app.querySelector('#usuario').value = u; $app.querySelector('#pass').value = p; return; }
   const el = ev.target.closest('[data-accion]'); if (!el) return;
   const acc = el.dataset.accion;
-  if (acc === 'salir') { sesion = null; nombreCert = ''; try { localStorage.removeItem('aulaneo-sesion'); } catch (e) {} location.hash = '#/inicio'; pintar(); return; }
+  if (acc === 'salir') {
+    const fin = () => { sesion = null; nombreCert = ''; try { localStorage.removeItem('aulaneo-sesion'); } catch (e) {} location.hash = '#/inicio'; pintar(); };
+    if (NUBE) { el.disabled = true; NUBE.salir().then(fin, fin); } else fin();
+    return;
+  }
   if (acc === 'imprimir') { window.print(); return; }
   if (acc === 'reiniciar-datos') { if (!segundaVez(el)) return; DB.reiniciar(); pintar(); return; }
   if (acc === 'cerrar-codigo' || acc === 'abrir-codigo') { const g = DB.grupo(el.dataset.g); g.activo = acc === 'abrir-codigo'; DB.guardar(); pintar(true); return; }
   if (acc === 'otra-alta') { altaHecha = null; pintar(); return; }
   if (acc === 'copiar-acceso') { const us = DB.usuario(el.dataset.u); const t = `Aula NEO · ${urlAula()}\nUsuario: ${us.u}\nContraseña: ${us.pass}`; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { el.textContent = 'Copiado'; }, () => { el.textContent = 'No se pudo copiar'; }); return; }
-  if (acc === 'nueva-pass') { const us = DB.usuario(el.dataset.u); us.pass = passNueva(); DB.guardarUsuario(us); pintar(true); return; }
-  if (acc === 'baja') { if (!segundaVez(el)) return; DB.borrar(el.dataset.u); location.hash = '#/panel'; return; }
+  if (acc === 'nueva-pass') {
+    const us = DB.usuario(el.dataset.u);
+    if (!NUBE) { us.pass = passNueva(); DB.guardarUsuario(us); pintar(true); return; }
+    if (!us.pass) { alert('Esta persona eligió su propia contraseña y no se puede cambiar desde aquí.'); return; }
+    el.disabled = true; el.textContent = 'Cambiando…';
+    NUBE.nuevaPass(us, passNueva()).then(() => pintar(true), e => { el.disabled = false; el.textContent = 'Nueva contraseña'; NUBE.aviso('No se ha podido cambiar la contraseña. ' + NUBE.errorTxt(e), true); });
+    return;
+  }
+  if (acc === 'baja') {
+    if (!segundaVez(el)) return;
+    if (!NUBE) { DB.borrar(el.dataset.u); location.hash = '#/panel'; return; }
+    el.disabled = true; NUBE.baja(DB.usuario(el.dataset.u)).then(() => { location.hash = '#/panel'; pintar(); }, e => { el.disabled = false; NUBE.aviso('No se ha podido dar de baja. ' + NUBE.errorTxt(e), true); });
+    return;
+  }
   if (acc === 'terminar-modulo') {
     const p = DB.prog(yo().u, el.dataset.c); p.mods[el.dataset.m] = Date.now();
     const c = curso(el.dataset.c); const idx = c.modulos.findIndex(m => m.id === el.dataset.m); const sig = c.modulos[idx + 1];
@@ -783,6 +806,22 @@ function entrarComo(us, destino) {
   sesion = us.u; try { localStorage.setItem('aulaneo-sesion', us.u); } catch (e) {}
   if (location.hash === destino) pintar(); else location.hash = destino;
 }
+function esperando(f) { const b = f.querySelector('[type=submit]'); if (b) { b.disabled = true; b.textContent = 'Un momento…'; } }
+function vArranque(error) {
+  return `<div class="turq entrar"><div class="papel"></div>
+  <div class="logo-circulo" style="width:110px;height:110px"><img src="img/logo.png" alt="Asociación NEO"></div>
+  <form class="tarjeta-entrar" data-form="arranque" autocomplete="off">
+    <h1 class="titulo" style="font-size:22px">Primera cuenta de la directiva</h1>
+    <p class="nota" style="margin:0">Esto solo aparece una vez, la primera vez que se abre el aula. Esta cuenta tendrá acceso a todo: aula, panel y Gestión NEO. Después podréis crear las demás desde el panel.</p>
+    ${error ? `<p class="aviso-error" role="alert">${h(error)}</p>` : ''}
+    <div class="fila"><div class="campo"><label for="ar-n">Nombre</label><input id="ar-n" name="nombre" required></div><div class="campo"><label for="ar-a">Apellidos</label><input id="ar-a" name="apellidos" required></div></div>
+    <div class="campo"><label for="ar-u">Usuario (para entrar)</label><input id="ar-u" name="usuario" required autocapitalize="none" placeholder="Ej.: juan.munoz"></div>
+    <div class="campo"><label for="ar-p">Contraseña (mínimo 8 caracteres)</label><input id="ar-p" name="pass" type="password" autocomplete="new-password" required></div>
+    <div class="campo"><label for="ar-p2">Repite la contraseña</label><input id="ar-p2" name="pass2" type="password" autocomplete="new-password" required></div>
+    <p class="aviso-error" data-error hidden></p>
+    <button class="btn ancho" type="submit">Crear la cuenta</button>
+  </form></div>`;
+}
 /* confirmación dentro de la página: el primer toque pide confirmar, el segundo lo hace */
 function segundaVez(el) { if (el.dataset.seguro === '1') return true; el.dataset.seguro = '1'; el.textContent = '¿Seguro? Pulsa otra vez'; return false; }
 let tGuardar = null;
@@ -810,21 +849,47 @@ function actualizarPie(el) {
 $app.addEventListener('submit', ev => {
   const f = ev.target; ev.preventDefault();
   if (f.dataset.form === 'entrar') {
+    const destino = us => (window.GESTION && window.GESTION.destino(us)) || (us.equipo && !us.perfiles.length ? '#/panel' : '#/inicio');
+    if (NUBE) {
+      esperando(f);
+      NUBE.entrar(f.usuario.value, f.pass.value).then(r => {
+        if (r.error) { $app.innerHTML = vEntrar(r.error); return; }
+        if (r.us.gestion && window.GESTION) window.GESTION.reconciliar();
+        entrarComo(r.us, destino(r.us));
+      });
+      return;
+    }
     const us = DB.entrar(f.usuario.value, f.pass.value);
     if (!us) { $app.innerHTML = vEntrar('Usuario o contraseña incorrectos.'); return; }
-    entrarComo(us, (window.GESTION && window.GESTION.destino(us)) || (us.equipo && !us.perfiles.length ? '#/panel' : '#/inicio'));
+    entrarComo(us, destino(us));
   }
   if (f.dataset.form === 'codigo') {
-    const g = DB.grupo(f.codigo.value);
-    if (!g) { $app.innerHTML = vCodigo(f.codigo.value, 'Ese código no existe. Revísalo o pregunta a tu profe.'); return; }
-    if (!g.activo) { $app.innerHTML = vCodigo(f.codigo.value, 'Este código ya está cerrado. Pregunta a tu profe.'); return; }
-    const us = DB.anonimo(g.codigo, f.apodo.value.trim().slice(0, 20));
-    entrarComo(us, '#/bienvenida'); return;
+    const cod = f.codigo.value, apodo = f.apodo.value.trim().slice(0, 20);
+    const seguir = g => {
+      if (g && g.error) { $app.innerHTML = vCodigo(cod, g.error); return; }
+      if (!g) { $app.innerHTML = vCodigo(cod, 'Ese código no existe. Revísalo o pregunta a tu profe.'); return; }
+      if (!g.activo) { $app.innerHTML = vCodigo(cod, 'Este código ya está cerrado. Pregunta a tu profe.'); return; }
+      if (!NUBE) { entrarComo(DB.anonimo(g.codigo, apodo), '#/bienvenida'); return; }
+      NUBE.anonimo(g, apodo, claveVuelta).then(us => entrarComo(us, '#/bienvenida'), e => { $app.innerHTML = vCodigo(cod, NUBE.errorTxt(e)); });
+    };
+    if (NUBE) { esperando(f); NUBE.grupo(cod).then(seguir); } else seguir(DB.grupo(cod));
+    return;
   }
   if (f.dataset.form === 'vuelta') {
-    const us = DB.porVuelta(f.vuelta.value);
-    if (!us) { $app.innerHTML = vCodigo('', 'No encontramos esa clave de vuelta. Revísala.'); return; }
-    entrarComo(us, '#/inicio'); return;
+    const seguir = us => { if (!us) { $app.innerHTML = vCodigo('', 'No encontramos esa clave de vuelta. Revísala.'); return; } entrarComo(us, '#/inicio'); };
+    if (NUBE) { esperando(f); NUBE.porVuelta(f.vuelta.value).then(seguir); } else seguir(DB.porVuelta(f.vuelta.value));
+    return;
+  }
+  if (f.dataset.form === 'arranque') {
+    const err = f.querySelector('[data-error]'); const mal = t => { err.hidden = false; err.textContent = t; };
+    const u = norm(f.usuario.value);
+    if (!u) return mal('Escribe un nombre de usuario.');
+    if (f.pass.value.length < 8) return mal('La contraseña tiene que tener al menos 8 caracteres.');
+    if (f.pass.value !== f.pass2.value) return mal('Las dos contraseñas no coinciden.');
+    esperando(f);
+    NUBE.arrancar({ u, pass: f.pass.value, nombre: f.nombre.value.trim(), apellidos: f.apellidos.value.trim() })
+      .then(us => entrarComo(us, '#/gestion/contratos'), e => { $app.innerHTML = vArranque(e.code === 'auth/email-already-in-use' ? 'Ese usuario ya existe.' : e.code === 'auth/weak-password' ? 'La contraseña es demasiado débil.' : NUBE.errorTxt(e)); });
+    return;
   }
   if (f.dataset.form === 'nuevo-codigo') {
     const cid = f.curso.value; const pre = cid.replace(/[^a-z]/gi, '').slice(0, 5).toUpperCase();
@@ -840,13 +905,28 @@ $app.addEventListener('submit', ev => {
     if (f.menor.checked && !f.consentimiento.checked) { err.hidden = false; err.textContent = 'Para dar de alta a un menor hace falta el consentimiento firmado de la familia.'; return; }
     const nombre = f.nombre.value.trim(), apellidos = f.apellidos.value.trim();
     const us = { u: usuarioNuevo(nombre, apellidos), pass: passNueva(), nombre, apellidos, tel: f.tel.value.trim(), email: f.email.value.trim(), perfiles, equipo, menor: f.menor.checked, consentimiento: f.consentimiento.checked, alta: Date.now() };
-    DB.crear(us); altaHecha = us.u; pintar();
+    if (f.gestion && f.gestion.checked) { us.gestion = true; us.equipo = true; }
+    if (!NUBE) { DB.crear(us); altaHecha = us.u; pintar(); return; }
+    const boton = f.querySelector('[type=submit]'); boton.disabled = true; boton.textContent = 'Creando…';
+    NUBE.crear(us).then(() => { altaHecha = us.u; pintar(); }, e => { boton.disabled = false; boton.textContent = 'Crear cuenta'; err.hidden = false; err.textContent = 'No se ha podido crear la cuenta. ' + NUBE.errorTxt(e); });
   }
 });
 
 /* ---------- arranque ---------- */
 if (window.GESTION) window.GESTION.init({ h, norm, fLarga, hace, DB, yo, pintar, leer, guardar: escribir, ESTRELLA, cabecera, pagina, segundaVez, passNueva, usuarioNuevo, urlAula });
-pintar();
+if (NUBE) {
+  sesion = null;
+  $app.innerHTML = '<div class="turq entrar"><div class="papel"></div><div class="logo-circulo"><img src="img/logo.png" alt="Asociación NEO"></div><p class="titulo blanco" style="font-size:20px">Cargando…</p></div>';
+  NUBE.iniciar().then(async r => {
+    if (r && r.u) {
+      sesion = r.u; const us = yo();
+      if (us && us.gestion && window.GESTION) window.GESTION.reconciliar();
+    } else if (!r && !/^#\/(codigo|firmar|arranque)/.test(location.hash) && !(await NUBE.hayArranque())) location.hash = '#/arranque';
+    pintar();
+    if (r && r.error) NUBE.aviso(r.error, true);
+  });
+  window.addEventListener('focus', () => { const us = yo(); if (us && us.gestion && window.GESTION) window.GESTION.reconciliar(); });
+} else pintar();
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.AULA_CONFIG.sinApp) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
