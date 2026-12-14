@@ -202,7 +202,12 @@ async function firmarConCertificado(bytes, motivo) {
   let AS;
   try { AS = await cargarAutoFirma(); }
   catch (e) { throw new Error('La firma con certificado no está disponible en la vista previa de claude.ai. En la versión publicada, este botón abre AutoFirma.'); }
-  return new Promise((ok, ko) => AS.sign(aB64(bytes), 'SHA512withRSA', 'PAdES', `signReason=${motivo}\n`,
+  /* sello visible en la última página: la persona trabajadora abajo a la izquierda y NEO abajo a la derecha */
+  const neo = /NEO/.test(motivo); const x = neo ? 320 : 40;
+  const extra = [`signReason=${motivo}`, 'signaturePage=-1', `signaturePositionOnPageLowerLeftX=${x}`, 'signaturePositionOnPageLowerLeftY=18',
+    `signaturePositionOnPageUpperRightX=${x + 235}`, 'signaturePositionOnPageUpperRightY=62', 'layer2FontSize=7', 'layer2FontColor=black',
+    'layer2Text=Firmado digitalmente por $$SUBJECTCN$$ el $$SIGNDATE=dd/MM/yyyy HH:mm$$' + (neo ? ' · Asociación NEO' : '')].join('\n') + '\n';
+  return new Promise((ok, ko) => AS.sign(aB64(bytes), 'SHA512withRSA', 'PAdES', extra,
     firma => { try { ok(deB64(firma)); } catch (e) { ko(new Error('AutoFirma no devolvió el documento firmado.')); } },
     (tipo, msg) => ko(new Error(/Cancel/i.test(tipo + msg) ? 'Has cancelado la firma.' : 'No se pudo abrir AutoFirma. Comprueba que está instalado (gratis en firmaelectronica.gob.es) y vuelve a intentarlo.'))));
 }
@@ -1048,13 +1053,14 @@ async function descargar(d, firmada, boton) {
   const nota = boton.closest('section') && boton.closest('section').querySelector('[data-descarga]');
   try {
     const bytes = await bytesDoc(d, firmada);
-    const nombre = `${tituloDoc(d)} - ${nombreP(persona(d.persona))}${firmada ? ' firmada' : ''}.${tipoArch === 'image/png' ? 'png' : tipoArch === 'image/jpeg' ? 'jpg' : 'pdf'}`.replace(/[^\p{L}\p{N} ._-]/gu, '');
+    if (!bytes) throw new Error('sin archivo');
     const tipoArch = d.mime || 'application/pdf';
+    const nombre = `${tituloDoc(d)} - ${nombreP(persona(d.persona))}${firmada ? ' firmada' : ''}.${tipoArch === 'image/png' ? 'png' : tipoArch === 'image/jpeg' ? 'jpg' : 'pdf'}`.replace(/[^\p{L}\p{N} ._-]/gu, '');
     const url = URL.createObjectURL(new Blob([bytes], { type: tipoArch }));
     const a = document.createElement('a'); a.href = url; a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
-    if (nota) { nota.hidden = false; nota.textContent = 'Si no se descarga, es por la vista previa de claude.ai: en la versión publicada funciona.'; }
-  } catch (e) { if (nota) { nota.hidden = false; nota.textContent = 'No se pudo preparar el PDF.'; } }
+    if (nota && !(window.NUBE && window.NUBE.activo)) { nota.hidden = false; nota.textContent = 'Si no se descarga, es por la vista previa de claude.ai: en la versión publicada funciona.'; }
+  } catch (e) { console.error(e); if (nota) { nota.hidden = false; nota.textContent = 'No se pudo descargar el PDF. Comprueba la conexión y vuelve a intentarlo.'; } }
 }
 
 function escuchar() {
