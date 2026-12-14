@@ -525,8 +525,7 @@ function marco(activo, titulo, sub, cuerpo, acciones = '') {
   const items = [['contratos', 'Contratos', '#/gestion/contratos', nC], ['nominas', 'Nóminas', '#/gestion/documentos/nominas', nN], ['lopd', 'LOPD, confidencialidad e imagen', '#/gestion/documentos/lopd', nL], ['personal', 'Personal', '#/gestion/personal'], ['socios', 'Socios', '#/gestion/socios'], ['envios', 'Enviar información', '#/gestion/envios']];
   return `<div class="panel gestion">
   <aside class="turq"><div class="papel"></div>${A.ESTRELLA(30, 'right:18px;bottom:60px', '#F2B840')}
-    <a class="marca" href="#/inicio"><span class="logo-mini"><img src="img/logo.png" alt=""></span><span>AULA NEO</span></a>
-    <span class="g-zona">Gestión NEO · solo directiva</span>
+    <a class="marca" href="#/inicio"><span class="logo-mini"><img src="img/logo.png" alt=""></span><span class="g-titulo">GESTIÓN NEO</span></a>
     <nav aria-label="Gestión">${items.map(([k, t, href, n]) => `<a href="${href}" class="${k === activo ? 'activo' : ''}">${t}${n ? ` <span class="g-num" title="Pendientes">${n}</span>` : ''}</a>`).join('')}
       <a href="#/inicio" class="g-salir-aula">← Ir al aula de formación</a></nav>
   </aside>
