@@ -699,6 +699,10 @@ function vDocGestion(id) {
       ${SE_FIRMA(d.tipo) && d.estado === 'firmado' && p && p.email ? `<button class="btn pequeno claro" data-gacc="enviar-doc" data-doc="${d.id}">Enviarle su copia firmada</button>` : ''}
       <button class="btn pequeno claro" data-gacc="descargar" data-doc="${d.id}" data-f="${firmada ? '1' : ''}">Descargar${firmada ? ' firmado' : ''}</button></div>
     <p class="nota" data-descarga hidden></p></section>
+    ${d.tipo === 'contrato' && !d.token && d.estado === 'guardado' ? `<section class="bloque"><h3>¿Es de otra persona?</h3>
+      <form data-gform="mover-doc" data-doc="${d.id}" class="g-form" style="gap:10px"><div class="campo"><label for="mv-p">Este contrato es de</label>
+      <select id="mv-p" name="persona">${D().personal.filter(x => !x.baja).sort((a, b) => nombreP(a).localeCompare(nombreP(b))).map(x => `<option value="${x.id}" ${x.id === d.persona ? 'selected' : ''}>${h(nombreP(x))}${x.dni ? ` · ${h(x.dni)}` : ''}</option>`).join('')}</select></div>
+      <div><button class="btn pequeno claro" type="submit">Cambiar de persona</button></div></form></section>` : ''}
     ${SE_FIRMA(d.tipo) ? bloqueFirma(d, p) : ''}
    
     ${correos.length ? `<section class="bloque"><h3>Correos</h3>${correos.map(c => `<div class="g-act"><span class="nota">${fHora(c.fecha)}</span><span>${h(c.para)} · ${c.enlace ? 'enlace para firmar' : `adjunto «${h(c.adjunto)}»`}</span></div>`).join('')}<p class="nota">${NOTA_CORREO}</p></section>` : ''}
@@ -786,7 +790,7 @@ function formPersona(p) {
     <div class="fila"><div class="campo"><label for="pe-e">Correo (para enviarle sus nóminas)</label><input id="pe-e" name="email" type="email" value="${h(p.email)}"></div><div class="campo"><label for="pe-pu">Puesto</label><input id="pe-pu" name="puesto" value="${h(p.puesto || 'Monitor/a')}"></div></div>
     <div class="fila"><div class="campo"><label for="pe-pr">Proyecto</label><input id="pe-pr" name="proyecto" value="${h(p.proyecto)}"></div><div class="campo"><label for="pe-i">Empezó</label><input id="pe-i" name="inicio" type="date" value="${p.inicio ? fISO(p.inicio) : fISO(Date.now())}"></div><div class="campo"><label for="pe-f">Terminó (si ya no trabaja)</label><input id="pe-f" name="fin" type="date" value="${p.fin ? fISO(p.fin) : ''}"></div></div>
     <label class="g-check"><input type="checkbox" name="info"${p.id ? (p.info ? ' checked' : '') : ' checked'}>Acepta recibir información de NEO (también cuando deje de trabajar)</label>
-    ${p.id ? '' : '<label class="g-check"><input type="checkbox" name="alta" checked>Prepararle los documentos de alta (recogida de datos, confidencialidad y cesión de imagen) y enviárselos a su correo para firmar</label>'}
+    ${p.id ? '' : '<label class="g-check"><input type="checkbox" name="alta" checked>Prepararle en su ficha los documentos de alta (recogida de datos, confidencialidad y cesión de imagen). No se envían hasta que pulséis «Enviar».</label>'}
     <p class="aviso-error" data-error hidden></p>
     <div class="acciones"><button class="btn" type="submit">${p.id ? 'Guardar cambios' : 'Añadir persona'}</button></div></form>`;
 }
@@ -822,7 +826,10 @@ function vPersona(id) {
     <details class="g-ayuda"><summary>Editar datos</summary>${formPersona(p)}</details></section>`;
   return marco('personal', h(nombreP(p)), `${h(p.puesto || '')}${actual(p) ? '' : ' · ya no trabaja en NEO'}`,
     `${mostrarFlash()}<div class="g-dos"><div style="display:flex;flex-direction:column;gap:14px">
-      <section class="bloque"><h3>Documentación</h3>${fila('Contrato', ['contrato'], '#/gestion/contratos')}${fila('Recogida de datos (LOPD)', ['lopd'], '#/gestion/subir/lopd')}${fila('Confidencialidad', ['confidencialidad'], '#/gestion/subir/lopd')}${fila('Cesión de derechos de imagen', ['imagen'], '#/gestion/subir/lopd')}</section>
+      <section class="bloque"><h3>Documentación</h3>${fila('Contrato', ['contrato'], '#/gestion/contratos')}${fila('Recogida de datos (LOPD)', ['lopd'], '#/gestion/subir/lopd')}${fila('Confidencialidad', ['confidencialidad'], '#/gestion/subir/lopd')}${fila('Cesión de derechos de imagen', ['imagen'], '#/gestion/subir/lopd')}${(() => {
+        const sin = g.docs.filter(d => d.persona === p.id && ['lopd', 'confidencialidad', 'imagen'].includes(d.tipo) && d.estado === 'guardado' && !d.token);
+        return sin.length > 1 && !sinCorreo ? `<div class="acciones" style="margin-top:12px"><button class="btn rosa" data-gacc="enviar-alta" data-p="${p.id}">Enviar los ${sin.length} documentos de alta por correo</button></div>` : '';
+      })()}</section>
       <section class="bloque"><h3>Nóminas</h3>${nomHTML}</section>
       <section class="bloque"><h3>Otros documentos</h3>${anexHTML}</section>
       ${sinCorreo ? '' : `<p class="nota">Todo se envía a ${h(p.email)}. ${NOTA_CORREO}</p>`}</div>${datos}</div>`,
@@ -1128,9 +1135,16 @@ function escuchar() {
       })().catch(e => { el.disabled = false; el.textContent = txt; if (caja) { caja.hidden = false; caja.textContent = e.message; } });
       return;
     }
+    if (acc === 'enviar-alta') {
+      const p = persona(el.dataset.p);
+      const sin = D().docs.filter(d => d.persona === p.id && ['lopd', 'confidencialidad', 'imagen'].includes(d.tipo) && d.estado === 'guardado' && !d.token);
+      let n = 0; sin.forEach(d => { if (pedirFirma(d)) n++; });
+      guardar(); flash = `${n} documento(s) enviados a ${h(p.email)} para firmar. ${NOTA_CORREO}`; A.pintar(true);
+      return;
+    }
     if (acc === 'alta-doc') {
       const p = persona(el.dataset.p); el.disabled = true; el.textContent = 'Preparando…';
-      prepararAlta(p, !!p.email, el.dataset.tipo).then(r => { flash = r.enviados ? `Enviado a ${h(p.email)} para firmar. ${NOTA_CORREO}` : 'Documento preparado. Añade su correo para enviárselo.'; A.pintar(true); })
+      prepararAlta(p, false, el.dataset.tipo).then(() => { flash = p.email ? 'Documento preparado. Cuando queráis, pulsad «Enviar por correo».' : 'Documento preparado. Añade su correo para poder enviárselo.'; A.pintar(true); })
         .catch(e => { el.disabled = false; el.textContent = 'No se pudo preparar'; });
       return;
     }
@@ -1260,6 +1274,11 @@ function escuchar() {
       guardar(); flash = 'Firmado. Gracias. NEO ya tiene su copia y tú puedes descargar la tuya.'; A.pintar(); window.scrollTo(0, 0);
       return;
     }
+    if (tipo === 'mover-doc') {
+      const d = documento(f.dataset.doc); const nueva = persona(f.persona.value);
+      if (d && nueva && !d.token && d.persona !== nueva.id) { d.persona = nueva.id; apuntar(`Ha pasado ${tituloDoc(d)} a la ficha de ${nombreP(nueva)}`); guardar(); flash = `Contrato pasado a la ficha de <b>${h(nombreP(nueva))}</b>.`; }
+      A.pintar(true); return;
+    }
     if (tipo === 'anexo') {
       const file = f.archivo.files[0]; if (!file) { error(f, 'Elige un archivo.'); return; }
       if (file.size > 15e6) { error(f, 'El archivo es muy grande (más de 15 MB).'); return; }
@@ -1275,7 +1294,7 @@ function escuchar() {
       const p = Object.assign({ id: nuevoId('p') }, datos); g.personal.push(p);
       apuntar(`Ha añadido a ${nombreP(p)} al personal`); guardar(); flash = 'Persona añadida.';
       if (f.alta && f.alta.checked) {
-        try { const r = await prepararAlta(p, true); flash = `Persona añadida. ${r.n} documentos de alta preparados${r.enviados ? ` y enviados a ${h(p.email)} para firmar. ${NOTA_CORREO}` : '. Añade su correo para enviárselos.'}`; }
+        try { const r = await prepararAlta(p, false); flash = `Persona añadida. ${r.n} documentos de alta preparados en su ficha. ${p.email ? 'Cuando queráis, pulsad «Enviar los documentos de alta».' : 'Añade su correo para poder enviárselos.'}`; }
         catch (e) { flash = 'Persona añadida, pero no se pudieron preparar los documentos de alta.'; }
       }
       ir('#/gestion/persona/' + p.id);
