@@ -214,6 +214,7 @@ async function huecoFirma(bytes, neo) {
       .map(i => ({ t: sinTildes(i.str), x: i.transform[4], y: i.transform[5], h: Math.abs(i.transform[3]) || 10, w: i.width || 0 }));
     for (const it of items) {
       if (it.t.length > 50 || fuera.test(it.t)) continue;
+      if (/menor|tutor|representante legal|legal del|si procede/.test(it.t)) continue; /* «representante legal del menor» no es ninguna de las dos firmas */
       const esP = persona.test(it.t), esE = empresa.test(it.t) || /representante/.test(it.t);
       const vale = neo ? esE && !esP : esP && !/representante de la empresa/.test(it.t);
       if (vale) mejor = { n, it, items, vx0, vy0, vx1 };
@@ -224,18 +225,19 @@ async function huecoFirma(bytes, neo) {
   /* baja por las líneas pegadas debajo de la etiqueta en la misma columna («Fecha:», «Nombre:»…) */
   let base = m.it.y; let izq = m.it.x; const enColumna = i => i.x >= m.it.x - 40 && i.x <= m.it.x + 200;
   for (let vuelta = 0; vuelta < 4; vuelta++) {
-    const pegada = m.items.filter(i => enColumna(i) && i.y < base - 1 && i.y > base - 20);
+    const pegada = m.items.filter(i => enColumna(i) && i.y < base - 1 && i.y > base - 20 && !/menor|tutor|representante legal|si procede/.test(i.t));
     if (!pegada.length) break; base = Math.min(...pegada.map(i => i.y)); izq = Math.min(izq, ...pegada.map(i => i.x));
   }
-  const arriba = base - 6; let abajo = arriba - 50;
-  const debajo = m.items.filter(i => enColumna(i) && i.y < arriba && i.y + i.h > abajo).map(i => i.y + i.h);
-  if (debajo.length) abajo = Math.max(abajo, Math.max(...debajo) + 2);
-  if (arriba - abajo < 26 || abajo < m.vy0 + 5) return null;
   const x1 = Math.max(m.vx0 + 10, izq - 4); let x2 = Math.min(m.vx1 - 10, x1 + 205);
   /* que no se meta en la columna de la otra firma, si está en la misma línea */
   const vecinas = m.items.filter(i => Math.abs(i.y - m.it.y) < 4 && i.x > m.it.x + m.it.w + 4).map(i => i.x);
   if (vecinas.length) x2 = Math.min(x2, Math.min(...vecinas) - 8);
   if (x2 - x1 < 120) return null;
+  /* ni encima del texto que haya debajo (notas al pie, etc.) */
+  const arriba = base - 6; let abajo = arriba - 50;
+  const debajo = m.items.filter(i => i.y < arriba && i.y + i.h > abajo && i.x < x2 && i.x + i.w > x1).map(i => i.y + i.h);
+  if (debajo.length) abajo = Math.max(abajo, Math.max(...debajo) + 2);
+  if (arriba - abajo < 26 || abajo < m.vy0 + 5) return null;
   return { pagina: m.n, x1: Math.round(x1), y1: Math.round(abajo), x2: Math.round(x2), y2: Math.round(arriba) };
 }
 G.huecoFirma = huecoFirma;
