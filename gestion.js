@@ -198,14 +198,56 @@ function cargarAutoFirma() {
 const aB64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); };
 const deB64 = b64 => Uint8Array.from(atob(String(b64).replace(/-/g, '+').replace(/_/g, '/').replace(/\s/g, '')), c => c.charCodeAt(0));
 const esMovil = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+/* Busca en el PDF dónde firma cada parte: la última etiqueta corta del tipo «EL/LA TRABAJADOR/A», «Fdo. el trabajador»,
+   «Firmado Cedente…» (persona) o «REPRESENTANTE DE LA EMPRESA», «Fdo. Asociación NEO», «Entidad…» (NEO).
+   Devuelve el recuadro justo debajo de la etiqueta (y de las líneas pegadas a ella, como «Fecha:»), en puntos PDF. */
+const sinTildes = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+async function huecoFirma(bytes, neo) {
+  const pj = await libVer(); const doc = await pj.getDocument({ data: bytes.slice() }).promise;
+  const fuera = /estatuto|datos|categoria|centro de trabajo|convenio|clausula|articulo|\d{2,}/;
+  const persona = /\b(trabajador|trabajadora|trabajador\/a|empleado|empleada|cedente|firmado y conforme|interesado|interesada)\b/;
+  const empresa = /\b(empresa|empleador|empresario|entidad|asociacion neo)\b/;
+  let mejor = null; let fecha = null;
+  for (let n = 1; n <= doc.numPages; n++) {
+    const page = await doc.getPage(n); const [vx0, vy0, vx1] = page.view;
+    const items = (await page.getTextContent()).items.filter(i => i.str && i.str.trim())
+      .map(i => ({ t: sinTildes(i.str), x: i.transform[4], y: i.transform[5], h: Math.abs(i.transform[3]) || 10, w: i.width || 0 }));
+    for (const it of items) {
+      if (it.t.length > 50 || fuera.test(it.t)) continue;
+      const esP = persona.test(it.t), esE = empresa.test(it.t) || /representante/.test(it.t);
+      const vale = neo ? esE && !esP : esP && !/representante de la empresa/.test(it.t);
+      if (vale) mejor = { n, it, items, vx0, vy0, vx1 };
+      if (!neo && /^en malaga,? a\b/.test(it.t)) fecha = { n, it, items, vx0, vy0, vx1 };
+    }
+  }
+  const m = mejor || fecha; if (!m) return null;
+  /* baja por las líneas pegadas debajo de la etiqueta en la misma columna («Fecha:», «Nombre:»…) */
+  let base = m.it.y; let izq = m.it.x; const enColumna = i => i.x >= m.it.x - 40 && i.x <= m.it.x + 200;
+  for (let vuelta = 0; vuelta < 4; vuelta++) {
+    const pegada = m.items.filter(i => enColumna(i) && i.y < base - 1 && i.y > base - 20);
+    if (!pegada.length) break; base = Math.min(...pegada.map(i => i.y)); izq = Math.min(izq, ...pegada.map(i => i.x));
+  }
+  const arriba = base - 6; let abajo = arriba - 50;
+  const debajo = m.items.filter(i => enColumna(i) && i.y < arriba && i.y + i.h > abajo).map(i => i.y + i.h);
+  if (debajo.length) abajo = Math.max(abajo, Math.max(...debajo) + 2);
+  if (arriba - abajo < 26 || abajo < m.vy0 + 5) return null;
+  const x1 = Math.max(m.vx0 + 10, izq - 4); let x2 = Math.min(m.vx1 - 10, x1 + 205);
+  /* que no se meta en la columna de la otra firma, si está en la misma línea */
+  const vecinas = m.items.filter(i => Math.abs(i.y - m.it.y) < 4 && i.x > m.it.x + m.it.w + 4).map(i => i.x);
+  if (vecinas.length) x2 = Math.min(x2, Math.min(...vecinas) - 8);
+  if (x2 - x1 < 120) return null;
+  return { pagina: m.n, x1: Math.round(x1), y1: Math.round(abajo), x2: Math.round(x2), y2: Math.round(arriba) };
+}
+G.huecoFirma = huecoFirma;
 async function firmarConCertificado(bytes, motivo) {
   let AS;
   try { AS = await cargarAutoFirma(); }
   catch (e) { throw new Error('La firma con certificado no está disponible en la vista previa de claude.ai. En la versión publicada, este botón abre AutoFirma.'); }
-  /* sello visible en la última página: la persona trabajadora abajo a la izquierda y NEO abajo a la derecha */
-  const neo = /NEO/.test(motivo); const x = neo ? 320 : 40;
-  const extra = [`signReason=${motivo}`, 'signaturePage=-1', `signaturePositionOnPageLowerLeftX=${x}`, 'signaturePositionOnPageLowerLeftY=18',
-    `signaturePositionOnPageUpperRightX=${x + 235}`, 'signaturePositionOnPageUpperRightY=62', 'layer2FontSize=7', 'layer2FontColor=black',
+  /* sello visible: en el hueco de firma del documento («El trabajador», «La empresa»…); si no lo encuentra, abajo en la última página */
+  const neo = /NEO/.test(motivo);
+  const pos = (await huecoFirma(bytes, neo).catch(() => null)) || { pagina: -1, x1: neo ? 320 : 40, y1: 18, x2: neo ? 555 : 275, y2: 62 };
+  const extra = [`signReason=${motivo}`, `signaturePage=${pos.pagina}`, `signaturePositionOnPageLowerLeftX=${pos.x1}`, `signaturePositionOnPageLowerLeftY=${pos.y1}`,
+    `signaturePositionOnPageUpperRightX=${pos.x2}`, `signaturePositionOnPageUpperRightY=${pos.y2}`, 'layer2FontSize=7', 'layer2FontColor=black',
     'layer2Text=Firmado digitalmente por $$SUBJECTCN$$ el $$SIGNDATE=dd/MM/yyyy HH:mm$$' + (neo ? ' · Asociación NEO' : '')].join('\n') + '\n';
   return new Promise((ok, ko) => AS.sign(aB64(bytes), 'SHA512withRSA', 'PAdES', extra,
     firma => { try { ok(deB64(firma)); } catch (e) { ko(new Error('AutoFirma no devolvió el documento firmado.')); } },
