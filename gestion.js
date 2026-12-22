@@ -622,19 +622,28 @@ function vContratos() {
     return `<tr><td><b>${h(nombreP(p))}</b><br><a class="nota" href="#/gestion/doc/${d.id}">${h(tituloDoc(d))}</a></td>
       <td><div class="g-progreso">${punto(neo, 'Firma NEO')}${punto(env, 'Enviado')}${punto(hecho, `Firma ${h(p ? p.nombre : '')}`)}</div></td>
       <td><div class="acciones" style="align-items:center">${accion(d)}</div><p class="aviso-error" data-error="${d.id}" hidden></p></td></tr>`; }).join('');
+  const gente = D().personal.slice().sort((a, b) => nombreP(a).localeCompare(nombreP(b)));
   const cuerpo = `${mostrarFlash()}
+    <section class="bloque"><h3>Subir un contrato</h3>
+      ${gente.length ? `<form data-gform="contrato" class="g-form" style="gap:10px">
+        <div class="fila"><div class="campo"><label for="ct-p">¿De quién es?</label><select id="ct-p" name="persona" required><option value="" disabled selected>Elige la persona…</option>${gente.map(x => `<option value="${x.id}">${h(nombreP(x))}${x.dni ? ` · ${h(x.dni)}` : ''}</option>`).join('')}</select></div>
+        <div class="campo"><label for="ct-f">Contrato (PDF)</label><input id="ct-f" name="archivo" type="file" accept="application/pdf,.pdf" required></div></div>
+        <p class="aviso-error" data-error hidden></p>
+        <div><button class="btn rosa" type="submit">Subir contrato</button></div></form>`
+      : '<p class="nota">Primero añade a la persona en <a href="#/gestion/persona/nueva">Personal</a>.</p>'}
+    </section>
     ${pend.length ? `<section class="bloque g-destacado"><h3>Elige de quién es</h3>${pend.map(l => `<div class="g-fila"><div><b>${h(l.nombreArchivo)}</b><br><span class="nota">No hemos reconocido a quién pertenece.</span></div><a class="btn pequeno" href="#/gestion/lote/${l.id}">Elegir persona</a></div>`).join('')}</section>` : ''}
     ${porFirmarNEO.length > 1 ? `<div class="g-barra"><span><b>${porFirmarNEO.length} contratos</b> esperan la firma de NEO.</span><button class="btn" data-gacc="firmar-neo-todos">Firmar los ${porFirmarNEO.length} con mi certificado</button></div>` : ''}
     ${lista.length ? `<div class="tabla-caja"><table class="g-contratos"><thead><tr><th>Persona</th><th>Cómo va</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>`
-      : `<div class="vacio g-vacio-grande"><b>Todavía no hay contratos.</b><br>Pulsa «Subir contratos» y elige los PDF: uno por persona o todos en un solo PDF. Se colocan solos en la ficha de cada persona.</div>`}
+      : `<div class="vacio g-vacio-grande"><b>Todavía no hay contratos.</b><br>Elige la persona, el PDF de su contrato y pulsa «Subir contrato».</div>`}
     <p class="aviso-error" data-error="contratos" hidden></p>
     <details class="g-ayuda"><summary>¿Cómo funciona?</summary><ol>
-      <li><b>Subir contratos.</b> La plataforma reconoce de quién es cada uno por el DNI o el nombre.</li>
+      <li><b>Subir el contrato.</b> Elige la persona y su PDF. También puedes subirlo desde su ficha en Personal.</li>
       <li><b>Firmar con mi certificado.</b> Se abre AutoFirma, eliges el certificado de NEO y listo. Con «Firmar los N» se firman todos seguidos.</li>
       <li><b>Enviar.</b> A la persona le llega un enlace al correo; firma con su certificado y el contrato vuelve aquí solo.</li></ol>
       <p class="nota">Hace falta AutoFirma instalado en el ordenador (gratis, en firmaelectronica.gob.es). En la vista previa de claude.ai la firma con certificado no funciona; en la versión publicada, sí.</p></details>`;
   return marco('contratos', 'Contratos', 'Súbelos, fírmalos con el certificado de NEO y envíalos. Cuando vuelvan firmados, quedan en la ficha de cada persona.', cuerpo,
-    `<label class="btn rosa pequeno g-subir">Subir contratos<input type="file" accept="application/pdf,.pdf" multiple data-subir-contratos hidden></label>`);
+    '');
 }
 
 let verOriginal = false;
@@ -800,7 +809,8 @@ function vPersona(id) {
   const g = D(); const sinCorreo = !p.email;
   const fila = (titulo, tipos, subir) => {
     const d = ULTIMO(p.id, tipos); const [c, txt] = estadoDoc(d); let accion = '';
-    if (!d) accion = PLANTILLAS.some(([t]) => tipos.includes(t)) ? `<button class="btn pequeno rosa" data-gacc="alta-doc" data-p="${p.id}" data-tipo="${tipos[0]}">${sinCorreo ? 'Preparar' : 'Preparar y enviar'}</button>` : `<a class="btn pequeno claro" href="${subir}">Subir</a>`;
+    if (!d && tipos[0] === 'contrato') accion = `<label class="btn pequeno claro g-subir">Subir contrato<input type="file" accept="application/pdf,.pdf" data-subir-contrato-p="${p.id}" hidden></label>`;
+    else if (!d) accion = PLANTILLAS.some(([t]) => tipos.includes(t)) ? `<button class="btn pequeno rosa" data-gacc="alta-doc" data-p="${p.id}" data-tipo="${tipos[0]}">${sinCorreo ? 'Preparar' : 'Preparar y enviar'}</button>` : `<a class="btn pequeno claro" href="${subir}">Subir</a>`;
     else if (c === 'ok') accion = `<a class="btn pequeno claro" href="#/gestion/doc/${d.id}">Ver</a>`;
     else if (d.tipo === 'contrato' && !pasoContrato(d)[0]) accion = `<button class="btn pequeno" data-gacc="firmar-neo" data-doc="${d.id}">Firmar con mi certificado</button>`;
     else if (d.estado === 'firma-neo') accion = `<button class="btn pequeno" data-gacc="firmar-neo-final" data-doc="${d.id}">Firmar con mi certificado</button>`;
@@ -1046,6 +1056,20 @@ function firmaPNG(cv) {
 function error(form, txt) { const e = form && form.querySelector('[data-error]'); if (e) { e.hidden = false; e.textContent = txt; e.scrollIntoView({ block: 'nearest' }); } }
 function ir(hash) { if (location.hash === hash) A.pintar(); else location.hash = hash; }
 /* sube uno o varios PDF de contratos: si se reconoce a la persona, se guarda solo; si no, se pide elegirla */
+/* el contrato se sube siempre eligiendo a la persona (decisión de NEO: así no hay confusiones) */
+async function subirContratoPara(pid, file, f) {
+  const p = persona(pid); if (!p || !file) return;
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!(bytes[0] === 0x25 && bytes[1] === 0x50)) throw new Error('no-pdf');
+    const firmas = await firmasPDF(bytes).catch(() => []);
+    const d = { id: nuevoId('d'), tipo: 'contrato', periodo: '', titulo: `Contrato de trabajo · ${periodoTxt(mesActual())}`, persona: p.id, subido: Date.now(), estado: 'guardado', modo: 'cert' };
+    if (firmas.length) d.firmasNEO = firmas;
+    await ARCH.poner(d.id, bytes); D().docs.push(d);
+    apuntar(`Ha subido el contrato de ${nombreP(p)}`); guardar();
+    flash = `Contrato subido a la ficha de <b>${h(nombreP(p))}</b>. Ahora fírmalo con el certificado de NEO.`;
+  } catch (e) { flash = e.message === 'no-pdf' ? 'Ese archivo no es un PDF.' : 'No se pudo subir el contrato. Vuelve a intentarlo.'; }
+}
 async function subirContratos(files) {
   const g = D(); const us = A.yo(); const guardados = []; let revisar = 0;
   const caja = document.querySelector('[data-error="contratos"]');
@@ -1208,6 +1232,7 @@ function escuchar() {
   app.addEventListener('change', ev => {
     const t = ev.target; const g = D();
     if (t.matches('[data-subir-contratos]')) { subirContratos([...t.files]); return; }
+    if (t.matches('[data-subir-contrato-p]') && t.files[0]) { subirContratoPara(t.dataset.subirContratoP, t.files[0]).then(() => A.pintar(true)); return; }
     if (t.matches('[data-cfg]')) { g.config[t.dataset.cfg] = t.value.trim(); guardar(); return; }
     const l = g.lotes.find(x => location.hash === '#/gestion/lote/' + x.id); if (!l) return;
     if (t.matches('[data-todos]')) { const id = t.dataset.todos; l.paraTodos = t.checked ? [...new Set(l.paraTodos.concat(id))] : l.paraTodos.filter(x => x !== id); guardar(); return; }
@@ -1273,6 +1298,10 @@ function escuchar() {
       g.registro.unshift({ fecha: ahora, quien: d.firma.nombre, que: `Ha firmado ${tituloDoc(d)}` });
       guardar(); flash = 'Firmado. Gracias. NEO ya tiene su copia y tú puedes descargar la tuya.'; A.pintar(); window.scrollTo(0, 0);
       return;
+    }
+    if (tipo === 'contrato') {
+      const b = f.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Subiendo…';
+      await subirContratoPara(f.persona.value, f.archivo.files[0]); A.pintar(true); return;
     }
     if (tipo === 'mover-doc') {
       const d = documento(f.dataset.doc); const nueva = persona(f.persona.value);
