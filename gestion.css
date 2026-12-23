@@ -98,3 +98,9 @@ table.g-contratos { min-width: 640px; }
 
 .g-anexo-fila .g-entrega { margin-left: 22px; border-left: 3px solid #D7EEF0; padding-left: 12px; }
 .g-anexo-fila .g-entrega-t b { font-weight: 700; }
+
+.g-anexo-subir { margin-top: 14px; }
+.g-anexo-subir > summary { list-style: none; display: inline-flex; cursor: pointer; }
+.g-anexo-subir > summary::-webkit-details-marker { display: none; }
+.g-anexo-subir[open] > summary { margin-bottom: 10px; }
+.g-version { display: block; margin-top: 10px; font-size: 11px; color: rgba(255,255,255,.45); padding: 0 14px; }

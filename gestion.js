@@ -36,6 +36,7 @@ const ESTADOS = { 'firma-neo': ['Falta la firma de NEO', 'e-revisa'], guardado: 
 const pill = d => { const [t, c] = ESTADOS[d.estado] || ['—', '']; return `<span class="g-estado ${c}">${t}</span>`; };
 
 /* ---------- datos ---------- */
+const VERSION_APP = '27 · 23/12';
 const NUBE = () => window.NUBE && window.NUBE.activo ? window.NUBE : null;
 const D = () => {
   const m = A.leer();
@@ -572,7 +573,7 @@ function marco(activo, titulo, sub, cuerpo, acciones = '') {
   <aside class="turq"><div class="papel"></div>${A.ESTRELLA(30, 'right:18px;bottom:60px', '#F2B840')}
     <a class="marca" href="#/inicio"><span class="logo-mini"><img src="img/logo.png" alt=""></span><span class="g-titulo">GESTIÓN NEO</span></a>
     <nav aria-label="Gestión">${items.map(([k, t, href, n]) => `<a href="${href}" class="${k === activo ? 'activo' : ''}">${t}${n ? ` <span class="g-num" title="Pendientes">${n}</span>` : ''}</a>`).join('')}
-      <a href="#/inicio" class="g-salir-aula">← Ir al aula de formación</a></nav>
+      <a href="#/inicio" class="g-salir-aula">← Ir al aula de formación</a><span class="g-version">Versión ${VERSION_APP}</span></nav>
   </aside>
   <main>
     <div class="g-cab"><div><h1 class="titulo" style="font-size:30px">${titulo}</h1>${sub ? `<p class="nota" style="margin:4px 0 0">${sub}</p>` : ''}</div><div class="acciones">${acciones}</div></div>
@@ -828,7 +829,7 @@ function vPersona(id) {
   /* anexos (para firmar o sin firma) colgados de su documento: contrato, nómina, LOPD, confidencialidad o imagen */
   const anexosDe = cat => g.docs.filter(d => d.persona === p.id && (d.tipo === 'anexofirma' || d.tipo === 'anexoinfo') && (d.anexoDe || 'contrato') === cat).sort((a, b) => b.subido - a.subido)
     .map(d => `<div class="g-anexo-fila">${fila('↳ ' + h(d.titulo || 'Anexo') + `<span class="nota" style="font-weight:400"> · anexo ${d.tipo === 'anexofirma' ? 'para firmar' : 'sin firma'} · ${fCorta(d.subido)}</span>`, [d.tipo], '', d)}</div>`).join('');
-  const formAnexo = (def, suf) => `<details class="g-ayuda"><summary>+ Subir un anexo</summary><form data-gform="anexo-contrato" data-p="${p.id}" class="g-form" style="gap:10px">
+  const formAnexo = (def, suf) => `<details class="g-anexo-subir"><summary class="btn pequeno claro">+ Subir un anexo</summary><form data-gform="anexo-contrato" data-p="${p.id}" class="g-form" style="gap:10px">
       <div class="fila"><div class="campo"><label for="ac-d${suf}">¿De qué documento es anexo?</label><select id="ac-d${suf}" name="de">${[['contrato', 'Contrato'], ['nomina', 'Nómina'], ['lopd', 'Recogida de datos (LOPD)'], ['confidencialidad', 'Confidencialidad'], ['imagen', 'Cesión de derechos de imagen']].map(([v, t]) => `<option value="${v}"${v === def ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="campo"><label for="ac-t${suf}">Nombre del anexo</label><input id="ac-t${suf}" name="titulo" maxlength="90" required placeholder="Por ejemplo: Anexo de cambio de jornada"></div></div>
       <div class="campo"><label for="ac-f${suf}">Archivo (PDF)</label><input id="ac-f${suf}" name="archivo" type="file" accept="application/pdf,.pdf" required></div>
