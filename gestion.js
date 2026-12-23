@@ -26,10 +26,10 @@ const mesActual = () => { const d = new Date(); return `${d.getFullYear()}-${Str
 const nuevoId = p => p + '-' + Math.random().toString(36).slice(2, 8);
 const limpio = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
 const telWa = t => { const n = String(t || '').replace(/\D/g, ''); return n.length === 9 ? '34' + n : n; };
-const TIPOS = { nomina: 'Nómina', contrato: 'Contrato', lopd: 'Recogida de datos (LOPD)', confidencialidad: 'Confidencialidad', imagen: 'Cesión de derechos de imagen', otro: 'Documento', anexo: 'Documento anexo' };
+const TIPOS = { nomina: 'Nómina', contrato: 'Contrato', lopd: 'Recogida de datos (LOPD)', confidencialidad: 'Confidencialidad', imagen: 'Cesión de derechos de imagen', otro: 'Documento', anexo: 'Documento anexo', anexofirma: 'Anexo al contrato', anexoinfo: 'Anexo al contrato' };
 /* documentos de alta de NEO (PDF rellenables, en la carpeta plantillas): se preparan solos para cada trabajadora nueva */
 const PLANTILLAS = [['lopd', 'plantillas/lopd.pdf'], ['confidencialidad', 'plantillas/confidencialidad.pdf'], ['imagen', 'plantillas/imagen.pdf']];
-const SE_FIRMA = t => t === 'contrato' || t === 'lopd' || t === 'confidencialidad' || t === 'imagen' || t === 'nomina'; /* nómina: «recibí» con certificado de la persona (decisión dic 2026) */
+const SE_FIRMA = t => t === 'contrato' || t === 'anexofirma' || t === 'lopd' || t === 'confidencialidad' || t === 'imagen' || t === 'nomina'; /* nómina: «recibí» con certificado de la persona (decisión dic 2026) */
 /* documentos que también firma NEO, después de la persona (llevan «Fdo. Asociación NEO») */
 const neoDespues = d => d.tipo === 'confidencialidad' || d.tipo === 'imagen';
 const ESTADOS = { 'firma-neo': ['Falta la firma de NEO', 'e-revisa'], guardado: ['Guardado', 'e-guardado'], enviado: ['Enviado por correo', 'e-enviado'], firma: ['Pendiente de firma', 'e-enviado'], visto: ['Abierto, sin firmar', 'e-revisa'], firmado: ['Firmado', 'e-firmado'] };
@@ -660,7 +660,7 @@ function bloqueFirmaNEO(cfg) {
   </section>`;
 }
 const modoDe = () => 'cert'; /* solo firma con certificado digital */
-const neoPrimero = d => d.tipo === 'contrato';
+const neoPrimero = d => d.tipo === 'contrato' || d.tipo === 'anexofirma'; /* anexo al contrato para firmar: igual que el contrato */
 function enlaceHTML(d, p) {
   return `<p>${pill(d)} Enviado por correo ${A.hace(d.pedido)}${p && p.email ? ` a ${h(p.email)}` : ''}.</p>
     <div class="acciones"><button class="btn pequeno" data-gacc="pedir-firma" data-doc="${d.id}">Recordar por correo</button></div>
@@ -710,7 +710,7 @@ function vDocGestion(id) {
       ${SE_FIRMA(d.tipo) && d.estado === 'firmado' && p && p.email ? `<button class="btn pequeno claro" data-gacc="enviar-doc" data-doc="${d.id}">Enviarle su copia firmada</button>` : ''}
       <button class="btn pequeno claro" data-gacc="descargar" data-doc="${d.id}" data-f="${firmada ? '1' : ''}">Descargar${firmada ? ' firmado' : ''}</button></div>
     <p class="nota" data-descarga hidden></p></section>
-    ${d.tipo === 'contrato' ? `<details class="g-ayuda"><summary>Cambiar el nombre del contrato</summary><form data-gform="renombrar" data-doc="${d.id}" class="g-form" style="gap:10px">
+    ${d.tipo === 'contrato' || /^anexo(firma|info)$/.test(d.tipo) ? `<details class="g-ayuda"><summary>Cambiar el nombre</summary><form data-gform="renombrar" data-doc="${d.id}" class="g-form" style="gap:10px">
       <div class="campo"><label for="rn-t">Nombre</label><input id="rn-t" name="titulo" maxlength="90" value="${h(d.titulo || '')}" placeholder="Por ejemplo: Contrato · Renovación 2027"></div>
       <div><button class="btn pequeno claro" type="submit">Guardar nombre</button></div></form></details>` : ''}
     ${d.tipo === 'contrato' && !d.token && d.estado === 'guardado' ? `<section class="bloque"><h3>¿Es de otra persona?</h3>
@@ -721,9 +721,9 @@ function vDocGestion(id) {
    
     ${correos.length ? `<section class="bloque"><h3>Correos</h3>${correos.map(c => `<div class="g-act"><span class="nota">${fHora(c.fecha)}</span><span>${h(c.para)} · ${c.enlace ? 'enlace para firmar' : `adjunto «${h(c.adjunto)}»`}</span></div>`).join('')}<p class="nota">${NOTA_CORREO}</p></section>` : ''}
     <div><button class="btn pequeno rosa" data-gacc="borrar-doc" data-doc="${d.id}">Borrar documento</button></div>`;
-  return marco(d.tipo === 'anexo' ? 'personal' : d.tipo === 'contrato' ? 'contratos' : d.tipo === 'nomina' ? 'nominas' : 'lopd', h(nombreP(p)), h(tituloDoc(d)),
+  return marco(d.tipo === 'anexo' || d.tipo === 'anexofirma' || d.tipo === 'anexoinfo' ? 'personal' : d.tipo === 'contrato' ? 'contratos' : d.tipo === 'nomina' ? 'nominas' : 'lopd', h(nombreP(p)), h(tituloDoc(d)),
     `${mostrarFlash()}<div class="g-doc"><div class="visor" data-visor="${d.id}" data-f="${firmada ? '1' : ''}"><p class="nota">Cargando el documento…</p></div><div class="g-lado">${lado}</div></div>`,
-    `<a class="btn pequeno claro" href="${d.tipo === 'anexo' ? '#/gestion/persona/' + d.persona : d.tipo === 'contrato' ? '#/gestion/contratos' : d.tipo === 'nomina' ? '#/gestion/documentos/nominas' : '#/gestion/documentos/lopd'}">← Volver</a>`);
+    `<a class="btn pequeno claro" href="${/^anexo/.test(d.tipo) ? '#/gestion/persona/' + d.persona : d.tipo === 'contrato' ? '#/gestion/contratos' : d.tipo === 'nomina' ? '#/gestion/documentos/nominas' : '#/gestion/documentos/lopd'}">← Volver</a>`);
 }
 
 function vSubir(pre) {
@@ -779,7 +779,8 @@ function estadoDoc(d) {
   if (!d) return ['falta', 'No subido'];
   if (d.estado === 'firmado') return ['ok', 'Firmado'];
   if (d.estado === 'firma-neo') return ['pend', 'Ella ya lo ha firmado · falta la firma de NEO'];
-  if (d.tipo === 'contrato' && !pasoContrato(d)[0]) return ['pend', 'Falta la firma de NEO'];
+  if (neoPrimero(d) && !pasoContrato(d)[0]) return ['pend', 'Falta la firma de NEO'];
+  if (d.tipo === 'anexoinfo') return d.enviado ? ['ok', 'Enviado por correo el ' + fCorta(d.enviado)] : ['pend', 'Sin enviar (no se firma)'];
   if (d.token) return ['pend', d.estado === 'visto' ? 'Lo ha abierto, sin firmar' : 'Enviado, sin firmar'];
   return ['pend', 'Sin enviar'];
 }
@@ -815,9 +816,10 @@ function vPersona(id) {
   const fila = (titulo, tipos, subir, fijo) => {
     const d = fijo || ULTIMO(p.id, tipos); const [c, txt] = estadoDoc(d); let accion = '';
     if (!d && tipos[0] === 'contrato') accion = `<label class="btn pequeno claro g-subir">Subir contrato<input type="file" accept="application/pdf,.pdf" data-subir-contrato-p="${p.id}" hidden></label>`;
-    else if (!d) accion = PLANTILLAS.some(([t]) => tipos.includes(t)) ? `<button class="btn pequeno rosa" data-gacc="alta-doc" data-p="${p.id}" data-tipo="${tipos[0]}">${sinCorreo ? 'Preparar' : 'Preparar y enviar'}</button>` : `<a class="btn pequeno claro" href="${subir}">Subir</a>`;
+    else if (!d) accion = PLANTILLAS.some(([t]) => tipos.includes(t)) ? `<button class="btn pequeno rosa" data-gacc="alta-doc" data-p="${p.id}" data-tipo="${tipos[0]}">Preparar</button>` : `<a class="btn pequeno claro" href="${subir}">Subir</a>`;
     else if (c === 'ok') accion = `<a class="btn pequeno claro" href="#/gestion/doc/${d.id}">Ver</a>`;
-    else if (d.tipo === 'contrato' && !pasoContrato(d)[0]) accion = `<button class="btn pequeno" data-gacc="firmar-neo" data-doc="${d.id}">Firmar con mi certificado</button>`;
+    else if (d.tipo === 'anexoinfo') accion = sinCorreo ? '<span class="nota">Falta su correo</span>' : `<button class="btn pequeno rosa" data-gacc="enviar-doc" data-doc="${d.id}">Enviar por correo</button>`;
+    else if (neoPrimero(d) && !pasoContrato(d)[0]) accion = `<button class="btn pequeno" data-gacc="firmar-neo" data-doc="${d.id}">Firmar con mi certificado</button>`;
     else if (d.estado === 'firma-neo') accion = `<button class="btn pequeno" data-gacc="firmar-neo-final" data-doc="${d.id}">Firmar con mi certificado</button>`;
     else if (sinCorreo) accion = '<span class="nota">Falta su correo</span>';
     else accion = `<button class="btn pequeno ${d.token ? 'claro' : 'rosa'}" data-gacc="pedir-firma" data-doc="${d.id}">${d.token ? 'Recordar por correo' : 'Enviar por correo'}</button>`;
@@ -852,6 +854,18 @@ function vPersona(id) {
       })()}${fila('Recogida de datos (LOPD)', ['lopd'], '#/gestion/subir/lopd')}${fila('Confidencialidad', ['confidencialidad'], '#/gestion/subir/lopd')}${fila('Cesión de derechos de imagen', ['imagen'], '#/gestion/subir/lopd')}${(() => {
         const sin = g.docs.filter(d => d.persona === p.id && ['lopd', 'confidencialidad', 'imagen'].includes(d.tipo) && d.estado === 'guardado' && !d.token);
         return sin.length > 1 && !sinCorreo ? `<div class="acciones" style="margin-top:12px"><button class="btn rosa" data-gacc="enviar-alta" data-p="${p.id}">Enviar los ${sin.length} documentos de alta por correo</button></div>` : '';
+      })()}</section>
+      <section class="bloque"><h3>Anexos al contrato</h3>${(() => {
+        const ax = g.docs.filter(d => d.persona === p.id && (d.tipo === 'anexofirma' || d.tipo === 'anexoinfo')).sort((a, b) => b.subido - a.subido);
+        return (ax.map(d => fila(h(d.titulo || 'Anexo al contrato') + `<span class="nota" style="font-weight:400"> · ${d.tipo === 'anexofirma' ? 'para firmar' : 'sin firma'} · ${fCorta(d.subido)}</span>`, [d.tipo], '', d)).join('') || '<p class="nota">Todavía no hay anexos.</p>')
+          + `<details class="g-ayuda"><summary>+ Subir un anexo al contrato</summary><form data-gform="anexo-contrato" data-p="${p.id}" class="g-form" style="gap:10px">
+            <div class="campo"><label for="ac-t">Nombre del anexo</label><input id="ac-t" name="titulo" maxlength="90" required placeholder="Por ejemplo: Anexo de cambio de jornada"></div>
+            <div class="campo"><label for="ac-f">Archivo (PDF)</label><input id="ac-f" name="archivo" type="file" accept="application/pdf,.pdf" required></div>
+            <fieldset class="campo" style="border:0;padding:0;margin:0"><legend>¿Hay que firmarlo?</legend>
+              <label class="g-check"><input type="radio" name="firmar" value="1" checked>Sí: lo firma NEO con su certificado y después la persona</label>
+              <label class="g-check"><input type="radio" name="firmar" value="0">No: solo se guarda y se le puede enviar por correo</label></fieldset>
+            <p class="aviso-error" data-error hidden></p>
+            <div><button class="btn pequeno" type="submit">Subir anexo</button></div></form></details>`;
       })()}</section>
       <section class="bloque"><h3>Nóminas</h3>${nomHTML}</section>
       <section class="bloque"><h3>Otros documentos</h3>${anexHTML}</section>
@@ -1443,6 +1457,19 @@ function escuchar() {
     if (tipo === 'contrato') {
       const b = f.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Subiendo…';
       await subirContratoPara(f.persona.value, f.archivo.files[0], f.titulo.value); A.pintar(true); return;
+    }
+    if (tipo === 'anexo-contrato') {
+      const p = persona(f.dataset.p); const file = f.archivo.files[0]; if (!p || !file) return;
+      const b = f.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Subiendo…';
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer()); if (!(bytes[0] === 0x25 && bytes[1] === 0x50)) throw new Error('no-pdf');
+        const firmar = f.firmar.value === '1';
+        const d = { id: nuevoId('d'), tipo: firmar ? 'anexofirma' : 'anexoinfo', periodo: '', titulo: f.titulo.value.trim() || 'Anexo al contrato', persona: p.id, subido: Date.now(), estado: 'guardado', modo: 'cert' };
+        if (firmar) { const fs = await firmasPDF(bytes).catch(() => []); if (fs.length) d.firmasNEO = fs; }
+        await ARCH.poner(d.id, bytes); g.docs.push(d); apuntar(`Ha subido «${d.titulo}» de ${nombreP(p)}`); guardar();
+        flash = firmar ? 'Anexo subido. Fírmalo con el certificado de NEO y después envíaselo.' : 'Anexo subido. Cuando quieras, pulsa «Enviar por correo».';
+      } catch (e) { flash = e.message === 'no-pdf' ? 'Ese archivo no es un PDF.' : 'No se pudo subir el anexo.'; }
+      A.pintar(true); return;
     }
     if (tipo === 'renombrar') {
       const d = documento(f.dataset.doc); const t = f.titulo.value.trim();
