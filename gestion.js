@@ -766,11 +766,11 @@ function vLote(id) {
     ${l.paraTodos ? tablaTodos() : `<div class="tabla-caja"><table><thead><tr><th>Pág.</th><th>Vista</th><th>Para</th><th>Comprobación</th></tr></thead><tbody>${filas}</tbody></table></div>`}
     ${l.tipo === 'contrato' ? `<section class="bloque"><p>${l.firmasNEO ? '<b>Este PDF ya lleva la firma con certificado de NEO.</b> Se enviará para que cada persona lo firme con el suyo.' : 'Este PDF no lleva firma con certificado. Guardadlo y, en cada contrato, elegid cómo se firma: con certificado (NEO firma primero con AutoFirma) o con el dedo.'}</p></section>` : ''}
     <section class="bloque g-destacado"><h3>Guardar</h3><p>Cada documento se guarda en la ficha de su persona.${l.paraTodos ? '' : ' Las páginas seguidas de la misma persona se juntan en un solo PDF.'}</p>
-      ${l.tipo === 'contrato' && !l.firmasNEO ? '' : `<label class="g-check"><input type="checkbox" data-lote="enviar"${l.enviar ? ' checked' : ''}>`}${l.tipo === 'contrato' && !l.firmasNEO ? '' : `${firma ? 'Enviar a cada persona para que lo firme (le llega un enlace a su correo)' : `Enviar también a cada persona por correo, con su ${l.tipo === 'nomina' ? 'nómina' : 'documento'} adjunto`}</label>`}
-      ${l.enviar && sinCorreo.length ? `<p class="nota"><b>${h(sinCorreo.map(p => p.nombre).join(', '))}</b> no ${sinCorreo.length > 1 ? 'tienen' : 'tiene'} correo en su ficha: ${firma ? 'podréis mandarle el enlace por WhatsApp desde el documento' : 'se guarda pero no se envía'}.</p>` : ''}
+      <p class="nota">«Guardar» lo deja en cada ficha sin enviar nada; luego podéis enviarlo desde el perfil de cada persona. «Guardar y enviar» además le manda ${firma ? 'el enlace para firmar' : 'el documento'} a su correo.</p>
+      ${sinCorreo.length && !(l.tipo === 'contrato' && !l.firmasNEO) ? `<p class="nota"><b>${h(sinCorreo.map(p => p.nombre).join(', '))}</b> no ${sinCorreo.length > 1 ? 'tienen' : 'tiene'} correo en su ficha: se guarda, pero no se le envía hasta que añadáis su correo.</p>` : ''}
       ${sinPersona ? `<p class="nota"><b>${sinPersona} página${sinPersona > 1 ? 's' : ''} sin asignar</b>: no se guardará${sinPersona > 1 ? 'n' : ''}.</p>` : ''}
       <p class="aviso-error" data-error hidden></p>
-      <div class="acciones"><button class="btn" data-gacc="guardar-lote" data-l="${l.id}">${l.enviar ? (firma ? 'Guardar y enviar a firmar' : 'Guardar y enviar') : 'Guardar en cada ficha'}</button><button class="btn claro" data-gacc="descartar-lote" data-l="${l.id}">Descartar este PDF</button></div></section>`;
+      <div class="acciones"><button class="btn claro" data-gacc="guardar-lote" data-enviar="0" data-l="${l.id}">Guardar</button>${l.tipo === 'contrato' && !l.firmasNEO ? '' : `<button class="btn" data-gacc="guardar-lote" data-enviar="1" data-l="${l.id}">${firma ? 'Guardar y enviar a firmar' : 'Guardar y enviar'}</button>`}<button class="btn claro" data-gacc="descartar-lote" data-l="${l.id}">Descartar este PDF</button></div></section>`;
   return marco(l.tipo === 'contrato' ? 'contratos' : l.tipo === 'nomina' ? 'nominas' : 'lopd', 'Revisar', 'Comprueba que cada página va a la persona correcta.', cuerpo);
 }
 
@@ -1233,7 +1233,7 @@ async function guardarLote(l, boton) {
     guardar();
     flash = `Guardado en la ficha de ${grupos.size} persona${grupos.size > 1 ? 's' : ''}.${enviados ? (firma ? ` Enviado a firmar: a cada persona le llega su enlace. ${NOTA_CORREO}` : ` ${enviados} preparado${enviados > 1 ? 's' : ''} para enviar por correo. ${NOTA_CORREO}`) : ''}`;
     ir(l.tipo === 'contrato' ? '#/gestion/contratos' : l.tipo === 'nomina' ? '#/gestion/documentos/nominas' : '#/gestion/documentos/lopd');
-  } catch (e) { boton.disabled = false; boton.textContent = 'Guardar'; error(cont, 'No se pudo separar el PDF. ¿Está bien el archivo?'); }
+  } catch (e) { boton.disabled = false; boton.textContent = l.enviar ? (firma ? 'Guardar y enviar a firmar' : 'Guardar y enviar') : 'Guardar'; error(cont, 'No se pudo separar el PDF. ¿Está bien el archivo?'); }
 }
 async function descargar(d, firmada, boton) {
   const nota = boton.closest('section') && boton.closest('section').querySelector('[data-descarga]');
@@ -1349,7 +1349,7 @@ function escuchar() {
       })().catch(() => { el.disabled = false; el.textContent = 'No se pudo crear. Prueba otra vez'; });
       return;
     }
-    if (acc === 'guardar-lote') { guardarLote(g.lotes.find(x => x.id === el.dataset.l), el); return; }
+    if (acc === 'guardar-lote') { const l = g.lotes.find(x => x.id === el.dataset.l); if (l) l.enviar = el.dataset.enviar === '1'; guardarLote(l, el); return; }
     if (acc === 'descartar-lote') { if (!A.segundaVez(el)) return; const l = g.lotes.find(x => x.id === el.dataset.l); g.lotes = g.lotes.filter(x => x !== l); apuntar(`Ha descartado ${l.nombreArchivo}`); guardar(); ir('#/gestion'); return; }
     if (acc === 'borrar-persona') { if (!A.segundaVez(el)) return; const p = persona(el.dataset.p); g.personal = g.personal.filter(x => x !== p); apuntar(`Ha borrado la ficha de ${nombreP(p)}`); guardar(); ir('#/gestion/personal'); return; }
     if (acc === 'pagar') { const s = g.socios.find(x => x.id === el.dataset.s); const a = ANIO(); s.pagos = (s.pagos || []).concat({ id: nuevoId('pg'), anio: a, importe: g.cuota.importe, fecha: Date.now(), forma: 'Transferencia' }); apuntar(`Ha registrado la cuota ${a} de ${s.nombre} ${s.apellidos}`); guardar(); flash = `Cuota ${a} marcada como pagada.`; A.pintar(true); return; }
