@@ -629,6 +629,7 @@ function vContratos() {
       ${gente.length ? `<form data-gform="contrato" class="g-form" style="gap:10px">
         <div class="fila"><div class="campo"><label for="ct-p">¿De quién es?</label><select id="ct-p" name="persona" required><option value="" disabled selected>Elige la persona…</option>${gente.map(x => `<option value="${x.id}">${h(nombreP(x))}${x.dni ? ` · ${h(x.dni)}` : ''}</option>`).join('')}</select></div>
         <div class="campo"><label for="ct-f">Contrato (PDF)</label><input id="ct-f" name="archivo" type="file" accept="application/pdf,.pdf" required></div></div>
+        <div class="campo"><label for="ct-t">Nombre del contrato (opcional)</label><input id="ct-t" name="titulo" maxlength="80" placeholder="Por ejemplo: Renovación 2027 · Refuerzo escolar"></div>
         <p class="aviso-error" data-error hidden></p>
         <div><button class="btn rosa" type="submit">Subir contrato</button></div></form>`
       : '<p class="nota">Primero añade a la persona en <a href="#/gestion/persona/nueva">Personal</a>.</p>'}
@@ -709,6 +710,9 @@ function vDocGestion(id) {
       ${SE_FIRMA(d.tipo) && d.estado === 'firmado' && p && p.email ? `<button class="btn pequeno claro" data-gacc="enviar-doc" data-doc="${d.id}">Enviarle su copia firmada</button>` : ''}
       <button class="btn pequeno claro" data-gacc="descargar" data-doc="${d.id}" data-f="${firmada ? '1' : ''}">Descargar${firmada ? ' firmado' : ''}</button></div>
     <p class="nota" data-descarga hidden></p></section>
+    ${d.tipo === 'contrato' ? `<details class="g-ayuda"><summary>Cambiar el nombre del contrato</summary><form data-gform="renombrar" data-doc="${d.id}" class="g-form" style="gap:10px">
+      <div class="campo"><label for="rn-t">Nombre</label><input id="rn-t" name="titulo" maxlength="90" value="${h(d.titulo || '')}" placeholder="Por ejemplo: Contrato · Renovación 2027"></div>
+      <div><button class="btn pequeno claro" type="submit">Guardar nombre</button></div></form></details>` : ''}
     ${d.tipo === 'contrato' && !d.token && d.estado === 'guardado' ? `<section class="bloque"><h3>¿Es de otra persona?</h3>
       <form data-gform="mover-doc" data-doc="${d.id}" class="g-form" style="gap:10px"><div class="campo"><label for="mv-p">Este contrato es de</label>
       <select id="mv-p" name="persona">${D().personal.filter(x => !x.baja).sort((a, b) => nombreP(a).localeCompare(nombreP(b))).map(x => `<option value="${x.id}" ${x.id === d.persona ? 'selected' : ''}>${h(nombreP(x))}${x.dni ? ` · ${h(x.dni)}` : ''}</option>`).join('')}</select></div>
@@ -808,8 +812,8 @@ function vPersona(id) {
   if (id === 'nueva') return marco('personal', 'Añadir persona', '', `<div class="estrecho">${formPersona(null)}</div>`, `<a class="btn pequeno claro" href="#/gestion/personal">← Personal</a>`);
   const p = persona(id); if (!p) return marco('personal', 'No encontrada', '', '<div class="vacio">Esta persona no existe.</div>');
   const g = D(); const sinCorreo = !p.email;
-  const fila = (titulo, tipos, subir) => {
-    const d = ULTIMO(p.id, tipos); const [c, txt] = estadoDoc(d); let accion = '';
+  const fila = (titulo, tipos, subir, fijo) => {
+    const d = fijo || ULTIMO(p.id, tipos); const [c, txt] = estadoDoc(d); let accion = '';
     if (!d && tipos[0] === 'contrato') accion = `<label class="btn pequeno claro g-subir">Subir contrato<input type="file" accept="application/pdf,.pdf" data-subir-contrato-p="${p.id}" hidden></label>`;
     else if (!d) accion = PLANTILLAS.some(([t]) => tipos.includes(t)) ? `<button class="btn pequeno rosa" data-gacc="alta-doc" data-p="${p.id}" data-tipo="${tipos[0]}">${sinCorreo ? 'Preparar' : 'Preparar y enviar'}</button>` : `<a class="btn pequeno claro" href="${subir}">Subir</a>`;
     else if (c === 'ok') accion = `<a class="btn pequeno claro" href="#/gestion/doc/${d.id}">Ver</a>`;
@@ -839,7 +843,13 @@ function vPersona(id) {
     <details class="g-ayuda"><summary>Editar datos</summary>${formPersona(p)}</details></section>`;
   return marco('personal', h(nombreP(p)), `${h(p.puesto || '')}${actual(p) ? '' : ' · ya no trabaja en NEO'}`,
     `${mostrarFlash()}<div class="g-dos"><div style="display:flex;flex-direction:column;gap:14px">
-      <section class="bloque"><h3>Documentación</h3>${fila('Contrato', ['contrato'], '#/gestion/contratos')}${fila('Recogida de datos (LOPD)', ['lopd'], '#/gestion/subir/lopd')}${fila('Confidencialidad', ['confidencialidad'], '#/gestion/subir/lopd')}${fila('Cesión de derechos de imagen', ['imagen'], '#/gestion/subir/lopd')}${(() => {
+      <section class="bloque"><h3>Documentación</h3>${(() => {
+        /* una persona puede tener varios contratos (renovaciones, distintos proyectos): se ven todos, el más reciente primero */
+        const cs = g.docs.filter(d => d.persona === p.id && d.tipo === 'contrato').sort((a, b) => b.subido - a.subido);
+        if (!cs.length) return fila('Contrato', ['contrato'], '#/gestion/contratos');
+        return cs.map(d => fila(h(d.titulo || 'Contrato') + `<span class="nota" style="font-weight:400"> · subido el ${fCorta(d.subido)}</span>`, ['contrato'], '', d)).join('')
+          + `<div class="acciones" style="margin:6px 0 14px"><label class="btn pequeno claro g-subir">+ Subir otro contrato<input type="file" accept="application/pdf,.pdf" data-subir-contrato-p="${p.id}" hidden></label></div>`;
+      })()}${fila('Recogida de datos (LOPD)', ['lopd'], '#/gestion/subir/lopd')}${fila('Confidencialidad', ['confidencialidad'], '#/gestion/subir/lopd')}${fila('Cesión de derechos de imagen', ['imagen'], '#/gestion/subir/lopd')}${(() => {
         const sin = g.docs.filter(d => d.persona === p.id && ['lopd', 'confidencialidad', 'imagen'].includes(d.tipo) && d.estado === 'guardado' && !d.token);
         return sin.length > 1 && !sinCorreo ? `<div class="acciones" style="margin-top:12px"><button class="btn rosa" data-gacc="enviar-alta" data-p="${p.id}">Enviar los ${sin.length} documentos de alta por correo</button></div>` : '';
       })()}</section>
@@ -1060,13 +1070,13 @@ function error(form, txt) { const e = form && form.querySelector('[data-error]')
 function ir(hash) { if (location.hash === hash) A.pintar(); else location.hash = hash; }
 /* sube uno o varios PDF de contratos: si se reconoce a la persona, se guarda solo; si no, se pide elegirla */
 /* el contrato se sube siempre eligiendo a la persona (decisión de NEO: así no hay confusiones) */
-async function subirContratoPara(pid, file, f) {
+async function subirContratoPara(pid, file, titulo) {
   const p = persona(pid); if (!p || !file) return;
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (!(bytes[0] === 0x25 && bytes[1] === 0x50)) throw new Error('no-pdf');
     const firmas = await firmasPDF(bytes).catch(() => []);
-    const d = { id: nuevoId('d'), tipo: 'contrato', periodo: '', titulo: `Contrato de trabajo · ${periodoTxt(mesActual())}`, persona: p.id, subido: Date.now(), estado: 'guardado', modo: 'cert' };
+    const d = { id: nuevoId('d'), tipo: 'contrato', periodo: '', titulo: (titulo || '').trim() ? `Contrato · ${titulo.trim()}` : `Contrato de trabajo · ${periodoTxt(mesActual())}`, persona: p.id, subido: Date.now(), estado: 'guardado', modo: 'cert' };
     if (firmas.length) d.firmasNEO = firmas;
     await ARCH.poner(d.id, bytes); D().docs.push(d);
     apuntar(`Ha subido el contrato de ${nombreP(p)}`); guardar();
@@ -1304,7 +1314,12 @@ function escuchar() {
     }
     if (tipo === 'contrato') {
       const b = f.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Subiendo…';
-      await subirContratoPara(f.persona.value, f.archivo.files[0]); A.pintar(true); return;
+      await subirContratoPara(f.persona.value, f.archivo.files[0], f.titulo.value); A.pintar(true); return;
+    }
+    if (tipo === 'renombrar') {
+      const d = documento(f.dataset.doc); const t = f.titulo.value.trim();
+      if (d && t) { d.titulo = t; guardar(); flash = 'Nombre guardado.'; }
+      A.pintar(true); return;
     }
     if (tipo === 'mover-doc') {
       const d = documento(f.dataset.doc); const nueva = persona(f.persona.value);
