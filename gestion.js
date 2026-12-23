@@ -29,7 +29,7 @@ const telWa = t => { const n = String(t || '').replace(/\D/g, ''); return n.leng
 const TIPOS = { nomina: 'Nómina', contrato: 'Contrato', lopd: 'Recogida de datos (LOPD)', confidencialidad: 'Confidencialidad', imagen: 'Cesión de derechos de imagen', otro: 'Documento', anexo: 'Documento anexo' };
 /* documentos de alta de NEO (PDF rellenables, en la carpeta plantillas): se preparan solos para cada trabajadora nueva */
 const PLANTILLAS = [['lopd', 'plantillas/lopd.pdf'], ['confidencialidad', 'plantillas/confidencialidad.pdf'], ['imagen', 'plantillas/imagen.pdf']];
-const SE_FIRMA = t => t === 'contrato' || t === 'lopd' || t === 'confidencialidad' || t === 'imagen';
+const SE_FIRMA = t => t === 'contrato' || t === 'lopd' || t === 'confidencialidad' || t === 'imagen' || t === 'nomina'; /* nómina: «recibí» con certificado de la persona (decisión dic 2026) */
 /* documentos que también firma NEO, después de la persona (llevan «Fdo. Asociación NEO») */
 const neoDespues = d => d.tipo === 'confidencialidad' || d.tipo === 'imagen';
 const ESTADOS = { 'firma-neo': ['Falta la firma de NEO', 'e-revisa'], guardado: ['Guardado', 'e-guardado'], enviado: ['Enviado por correo', 'e-enviado'], firma: ['Pendiente de firma', 'e-enviado'], visto: ['Abierto, sin firmar', 'e-revisa'], firmado: ['Firmado', 'e-firmado'] };
@@ -205,7 +205,7 @@ const sinTildes = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowe
 async function huecoFirma(bytes, neo) {
   const pj = await libVer(); const doc = await pj.getDocument({ data: bytes.slice() }).promise;
   const fuera = /estatuto|datos|categoria|centro de trabajo|convenio|clausula|articulo|\d{2,}/;
-  const persona = /\b(trabajador|trabajadora|trabajador\/a|empleado|empleada|cedente|firmado y conforme|interesado|interesada)\b/;
+  const persona = /\b(trabajador|trabajadora|trabajador\/a|empleado|empleada|cedente|firmado y conforme|interesado|interesada|recibi|recibido)\b/;
   const empresa = /\b(empresa|empleador|empresario|entidad|asociacion neo)\b/;
   let mejor = null; let fecha = null;
   for (let n = 1; n <= doc.numPages; n++) {
@@ -565,7 +565,7 @@ function detectar(texto) {
 function marco(activo, titulo, sub, cuerpo, acciones = '') {
   const g = D(); const lotes = t => g.lotes.filter(l => l.estado === 'revisar' && (Array.isArray(t) ? t.includes(l.tipo) : l.tipo === t)).length;
   const nC = g.docs.filter(d => d.tipo === 'contrato' && !pasoContrato(d)[1]).length + lotes('contrato');
-  const nN = g.docs.filter(d => d.tipo === 'nomina' && d.estado === 'guardado').length + lotes('nomina');
+  const nN = g.docs.filter(d => d.tipo === 'nomina' && (d.estado === 'guardado' || d.estado === 'enviado')).length + lotes('nomina');
   const nL = lotes(['lopd', 'confidencialidad', 'imagen', 'otro']) + g.docs.filter(d => d.estado === 'firma-neo').length;
   const items = [['contratos', 'Contratos', '#/gestion/contratos', nC], ['nominas', 'Nóminas', '#/gestion/documentos/nominas', nN], ['lopd', 'LOPD, confidencialidad e imagen', '#/gestion/documentos/lopd', nL], ['personal', 'Personal', '#/gestion/personal'], ['socios', 'Socios', '#/gestion/socios'], ['envios', 'Enviar información', '#/gestion/envios']];
   return `<div class="panel gestion">
@@ -589,7 +589,7 @@ const NOTA_CORREO = window.NUBE && window.NUBE.activo ? 'Sale desde info@neoasoc
 function vDocumentos(filtro) {
   const g = D(); filtro = filtro || 'todos';
   if (filtro === 'contratos') return vContratos();
-  const sec = { nominas: ['nominas', 'Nóminas', 'Guardadas en la ficha de cada persona. Se envían a su correo cuando queráis.', '#/gestion/subir/nomina', 'Subir nóminas'],
+  const sec = { nominas: ['nominas', 'Nóminas', 'Se reparten solas en la ficha de cada persona. Le llega un enlace al correo y la firma con su certificado (recibí).', '#/gestion/subir/nomina', 'Subir nóminas'],
     firma: ['lopd', 'Esperando firma', 'Documentos enviados que la persona todavía no ha firmado.', '#/gestion/documentos/lopd', '← Volver'],
     lopd: ['lopd', 'LOPD, confidencialidad e imagen', 'Cada persona rellena y firma su copia desde el enlace que le llega al correo. La confidencialidad y la cesión de imagen las firma también NEO al final.', '#/gestion/subir/lopd', 'Subir documento'] }[filtro]
     || ['personal', 'Todos los documentos', 'Nóminas, contratos, LOPD y confidencialidad de cada persona.', '#/gestion/subir', 'Subir PDF'];
@@ -827,8 +827,10 @@ function vPersona(id) {
       <div class="campo"><label for="ax-t">Nombre del documento</label><input id="ax-t" name="titulo" required placeholder="Por ejemplo: LOPD firmada a mano 2025"></div>
       <div class="campo"><label for="ax-f">Archivo (PDF o foto)</label><input id="ax-f" name="archivo" type="file" accept="application/pdf,.pdf,image/jpeg,image/png" required></div>
       <p class="aviso-error" data-error hidden></p><div><button class="btn pequeno" type="submit">Anexar</button></div></form></details>`;
-  const nomHTML = nominas.length ? nominas.map(d => `<div class="g-entrega"><span class="g-punto ${d.enviado ? 'ok' : ''}">${d.enviado ? '✓' : ''}</span><div class="g-entrega-t"><b>${h(periodoTxt(d.periodo) || tituloDoc(d))}</b><span class="nota">${d.enviado ? 'Enviada el ' + fCorta(d.enviado) : 'Sin enviar'}</span></div>
-      <div class="acciones">${sinCorreo ? '<span class="nota">Falta su correo</span>' : `<button class="btn pequeno ${d.enviado ? 'claro' : 'rosa'}" data-gacc="enviar-doc" data-doc="${d.id}">${d.enviado ? 'Reenviar' : 'Enviar por correo'}</button>`} <a class="nota" href="#/gestion/doc/${d.id}">ver</a></div></div>`).join('')
+  const nomHTML = nominas.length ? nominas.map(d => { const [c, txt] = estadoDoc(d); const ok = c === 'ok';
+    const accion = ok ? '' : sinCorreo ? '<span class="nota">Falta su correo</span>' : `<button class="btn pequeno ${d.token ? 'claro' : 'rosa'}" data-gacc="pedir-firma" data-doc="${d.id}">${d.token ? 'Recordar por correo' : 'Enviar para firmar'}</button>`;
+    return `<div class="g-entrega"><span class="g-punto ${ok ? 'ok' : ''}">${ok ? '✓' : ''}</span><div class="g-entrega-t"><b>${h(periodoTxt(d.periodo) || tituloDoc(d))}</b><span class="nota">${ok ? 'Firmada (recibí)' : txt}</span></div>
+      <div class="acciones">${accion} <a class="nota" href="#/gestion/doc/${d.id}">ver</a></div></div>`; }).join('')
     : '<p class="nota">Todavía no hay nóminas suyas.</p>';
   const datos = `<section class="bloque"><h3>Datos</h3><dl class="g-datos">
       <dt>DNI</dt><dd>${h(p.dni || '—')}</dd><dt>Correo</dt><dd>${p.email ? h(p.email) : '<span class="g-estado e-revisa">Falta</span>'}</dd><dt>Teléfono</dt><dd>${h(p.tel || '—')}</dd>

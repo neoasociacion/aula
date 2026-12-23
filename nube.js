@@ -368,7 +368,7 @@ async function mensaje(c, d, p) {
   const titulo = window.GESTION ? window.GESTION.tituloDoc(d) : (d.titulo || 'Documento');
   if (c.enlace) {
     const url = location.origin + location.pathname + '#/firmar/' + d.token;
-    const quien = d.tipo === 'contrato' ? 'NEO ya lo ha firmado con su certificado digital. Ahora te toca a ti.' : 'Por favor, léelo y fírmalo con tu certificado digital.';
+    const quien = d.tipo === 'contrato' ? 'NEO ya lo ha firmado con su certificado digital. Ahora te toca a ti.' : d.tipo === 'nomina' ? 'Revísala y fírmala con tu certificado digital como recibí. También puedes descargarla desde el mismo enlace.' : 'Por favor, léelo y fírmalo con tu certificado digital.';
     const html = plantillaCorreo('Documento para firmar', [`Hola, ${esc(p.nombre)}:`, `Te enviamos <b>${esc(titulo)}</b>. ${quien}`,
       'Ábrelo en un <b>ordenador con AutoFirma</b> (gratis en firmaelectronica.gob.es) y pulsa «Firmar con mi certificado digital». El documento nos llega firmado automáticamente, no tienes que reenviar nada.'], ['Abrir y firmar', url]);
     return { to: [c.para], message: { subject: c.asunto, html, text: `Hola, ${p.nombre}. Te enviamos ${titulo} para firmar con tu certificado digital: ${url}` } };
