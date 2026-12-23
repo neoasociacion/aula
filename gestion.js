@@ -217,7 +217,8 @@ async function huecoFirma(bytes, neo) {
       if (/menor|tutor|representante legal|legal del|si procede/.test(it.t)) continue; /* «representante legal del menor» no es ninguna de las dos firmas */
       const esP = persona.test(it.t), esE = empresa.test(it.t) || /representante/.test(it.t);
       const vale = neo ? esE && !esP : esP && !/representante de la empresa/.test(it.t);
-      if (vale) mejor = { n, it, items, vx0, vy0, vx1 };
+      /* solo etiquetas cortas (no frases del contrato como «sustitución de trabajadora por…»); gana la de más abajo de la última página */
+      if (vale && it.t.split(' ').length <= 6 && (!mejor || n > mejor.n || (n === mejor.n && it.y < mejor.it.y))) mejor = { n, it, items, vx0, vy0, vx1 };
       if (!neo && /^en malaga,? a\b/.test(it.t)) fecha = { n, it, items, vx0, vy0, vx1 };
     }
   }
