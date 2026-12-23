@@ -95,3 +95,6 @@ table.g-contratos { min-width: 640px; }
 .g-img-doc { width: 100%; border-radius: 8px; background: #fff; box-shadow: 0 10px 28px rgba(11,46,50,.12); }
 
 .gestion aside .marca .g-titulo { color: #fff; text-shadow: none; white-space: nowrap; }
+
+.g-anexo-fila .g-entrega { margin-left: 22px; border-left: 3px solid #D7EEF0; padding-left: 12px; }
+.g-anexo-fila .g-entrega-t b { font-weight: 700; }

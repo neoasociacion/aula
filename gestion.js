@@ -26,7 +26,7 @@ const mesActual = () => { const d = new Date(); return `${d.getFullYear()}-${Str
 const nuevoId = p => p + '-' + Math.random().toString(36).slice(2, 8);
 const limpio = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
 const telWa = t => { const n = String(t || '').replace(/\D/g, ''); return n.length === 9 ? '34' + n : n; };
-const TIPOS = { nomina: 'Nómina', contrato: 'Contrato', lopd: 'Recogida de datos (LOPD)', confidencialidad: 'Confidencialidad', imagen: 'Cesión de derechos de imagen', otro: 'Documento', anexo: 'Documento anexo', anexofirma: 'Anexo al contrato', anexoinfo: 'Anexo al contrato' };
+const TIPOS = { nomina: 'Nómina', contrato: 'Contrato', lopd: 'Recogida de datos (LOPD)', confidencialidad: 'Confidencialidad', imagen: 'Cesión de derechos de imagen', otro: 'Documento', anexo: 'Documento anexo', anexofirma: 'Anexo', anexoinfo: 'Anexo' };
 /* documentos de alta de NEO (PDF rellenables, en la carpeta plantillas): se preparan solos para cada trabajadora nueva */
 const PLANTILLAS = [['lopd', 'plantillas/lopd.pdf'], ['confidencialidad', 'plantillas/confidencialidad.pdf'], ['imagen', 'plantillas/imagen.pdf']];
 const SE_FIRMA = t => t === 'contrato' || t === 'anexofirma' || t === 'lopd' || t === 'confidencialidad' || t === 'imagen' || t === 'nomina'; /* nómina: «recibí» con certificado de la persona (decisión dic 2026) */
@@ -825,6 +825,18 @@ function vPersona(id) {
     else accion = `<button class="btn pequeno ${d.token ? 'claro' : 'rosa'}" data-gacc="pedir-firma" data-doc="${d.id}">${d.token ? 'Recordar por correo' : 'Enviar por correo'}</button>`;
     return `<div class="g-entrega"><span class="g-punto ${c === 'ok' ? 'ok' : ''}">${c === 'ok' ? '✓' : ''}</span><div class="g-entrega-t"><b>${titulo}</b><span class="nota">${txt}</span></div><div class="acciones">${accion}${d && c !== 'ok' ? ` <a class="nota" href="#/gestion/doc/${d.id}">ver</a>` : ''}</div>${d ? `<p class="aviso-error" data-error="${d.id}" hidden></p>` : ''}</div>`;
   };
+  /* anexos (para firmar o sin firma) colgados de su documento: contrato, nómina, LOPD, confidencialidad o imagen */
+  const anexosDe = cat => g.docs.filter(d => d.persona === p.id && (d.tipo === 'anexofirma' || d.tipo === 'anexoinfo') && (d.anexoDe || 'contrato') === cat).sort((a, b) => b.subido - a.subido)
+    .map(d => `<div class="g-anexo-fila">${fila('↳ ' + h(d.titulo || 'Anexo') + `<span class="nota" style="font-weight:400"> · anexo ${d.tipo === 'anexofirma' ? 'para firmar' : 'sin firma'} · ${fCorta(d.subido)}</span>`, [d.tipo], '', d)}</div>`).join('');
+  const formAnexo = (def, suf) => `<details class="g-ayuda"><summary>+ Subir un anexo</summary><form data-gform="anexo-contrato" data-p="${p.id}" class="g-form" style="gap:10px">
+      <div class="fila"><div class="campo"><label for="ac-d${suf}">¿De qué documento es anexo?</label><select id="ac-d${suf}" name="de">${[['contrato', 'Contrato'], ['nomina', 'Nómina'], ['lopd', 'Recogida de datos (LOPD)'], ['confidencialidad', 'Confidencialidad'], ['imagen', 'Cesión de derechos de imagen']].map(([v, t]) => `<option value="${v}"${v === def ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="campo"><label for="ac-t${suf}">Nombre del anexo</label><input id="ac-t${suf}" name="titulo" maxlength="90" required placeholder="Por ejemplo: Anexo de cambio de jornada"></div></div>
+      <div class="campo"><label for="ac-f${suf}">Archivo (PDF)</label><input id="ac-f${suf}" name="archivo" type="file" accept="application/pdf,.pdf" required></div>
+      <fieldset class="campo" style="border:0;padding:0;margin:0"><legend>¿Hay que firmarlo?</legend>
+        <label class="g-check"><input type="radio" name="firmar" value="1" checked>Sí: lo firma NEO con su certificado y después la persona</label>
+        <label class="g-check"><input type="radio" name="firmar" value="0">No: solo se guarda y se le puede enviar por correo</label></fieldset>
+      <p class="aviso-error" data-error hidden></p>
+      <div><button class="btn pequeno" type="submit">Subir anexo</button></div></form></details>`;
   const nominas = g.docs.filter(d => d.persona === p.id && d.tipo === 'nomina').sort((a, b) => (b.periodo || '').localeCompare(a.periodo || ''));
   const anexos = g.docs.filter(d => d.persona === p.id && d.tipo === 'anexo').sort((a, b) => b.subido - a.subido);
   const anexHTML = `${anexos.map(d => `<div class="g-entrega"><span class="g-punto ok">✓</span><div class="g-entrega-t"><b>${h(d.titulo || 'Documento')}</b><span class="nota">Anexado el ${fCorta(d.subido)}</span></div>
@@ -848,26 +860,14 @@ function vPersona(id) {
       <section class="bloque"><h3>Documentación</h3>${(() => {
         /* una persona puede tener varios contratos (renovaciones, distintos proyectos): se ven todos, el más reciente primero */
         const cs = g.docs.filter(d => d.persona === p.id && d.tipo === 'contrato').sort((a, b) => b.subido - a.subido);
-        if (!cs.length) return fila('Contrato', ['contrato'], '#/gestion/contratos');
-        return cs.map(d => fila(h(d.titulo || 'Contrato') + `<span class="nota" style="font-weight:400"> · subido el ${fCorta(d.subido)}</span>`, ['contrato'], '', d)).join('')
+        if (!cs.length) return fila('Contrato', ['contrato'], '#/gestion/contratos') + anexosDe('contrato');
+        return cs.map(d => fila(h(d.titulo || 'Contrato') + `<span class="nota" style="font-weight:400"> · subido el ${fCorta(d.subido)}</span>`, ['contrato'], '', d)).join('') + anexosDe('contrato')
           + `<div class="acciones" style="margin:6px 0 14px"><label class="btn pequeno claro g-subir">+ Subir otro contrato<input type="file" accept="application/pdf,.pdf" data-subir-contrato-p="${p.id}" hidden></label></div>`;
-      })()}${fila('Recogida de datos (LOPD)', ['lopd'], '#/gestion/subir/lopd')}${fila('Confidencialidad', ['confidencialidad'], '#/gestion/subir/lopd')}${fila('Cesión de derechos de imagen', ['imagen'], '#/gestion/subir/lopd')}${(() => {
+      })()}${fila('Recogida de datos (LOPD)', ['lopd'], '#/gestion/subir/lopd')}${anexosDe('lopd')}${fila('Confidencialidad', ['confidencialidad'], '#/gestion/subir/lopd')}${anexosDe('confidencialidad')}${fila('Cesión de derechos de imagen', ['imagen'], '#/gestion/subir/lopd')}${anexosDe('imagen')}${(() => {
         const sin = g.docs.filter(d => d.persona === p.id && ['lopd', 'confidencialidad', 'imagen'].includes(d.tipo) && d.estado === 'guardado' && !d.token);
         return sin.length > 1 && !sinCorreo ? `<div class="acciones" style="margin-top:12px"><button class="btn rosa" data-gacc="enviar-alta" data-p="${p.id}">Enviar los ${sin.length} documentos de alta por correo</button></div>` : '';
-      })()}</section>
-      <section class="bloque"><h3>Anexos al contrato</h3>${(() => {
-        const ax = g.docs.filter(d => d.persona === p.id && (d.tipo === 'anexofirma' || d.tipo === 'anexoinfo')).sort((a, b) => b.subido - a.subido);
-        return (ax.map(d => fila(h(d.titulo || 'Anexo al contrato') + `<span class="nota" style="font-weight:400"> · ${d.tipo === 'anexofirma' ? 'para firmar' : 'sin firma'} · ${fCorta(d.subido)}</span>`, [d.tipo], '', d)).join('') || '<p class="nota">Todavía no hay anexos.</p>')
-          + `<details class="g-ayuda"><summary>+ Subir un anexo al contrato</summary><form data-gform="anexo-contrato" data-p="${p.id}" class="g-form" style="gap:10px">
-            <div class="campo"><label for="ac-t">Nombre del anexo</label><input id="ac-t" name="titulo" maxlength="90" required placeholder="Por ejemplo: Anexo de cambio de jornada"></div>
-            <div class="campo"><label for="ac-f">Archivo (PDF)</label><input id="ac-f" name="archivo" type="file" accept="application/pdf,.pdf" required></div>
-            <fieldset class="campo" style="border:0;padding:0;margin:0"><legend>¿Hay que firmarlo?</legend>
-              <label class="g-check"><input type="radio" name="firmar" value="1" checked>Sí: lo firma NEO con su certificado y después la persona</label>
-              <label class="g-check"><input type="radio" name="firmar" value="0">No: solo se guarda y se le puede enviar por correo</label></fieldset>
-            <p class="aviso-error" data-error hidden></p>
-            <div><button class="btn pequeno" type="submit">Subir anexo</button></div></form></details>`;
-      })()}</section>
-      <section class="bloque"><h3>Nóminas</h3>${nomHTML}</section>
+      })()}${formAnexo('contrato', 'd')}</section>
+      <section class="bloque"><h3>Nóminas</h3>${nomHTML}${anexosDe('nomina')}${formAnexo('nomina', 'n')}</section>
       <section class="bloque"><h3>Otros documentos</h3>${anexHTML}</section>
       ${sinCorreo ? '' : `<p class="nota">Todo se envía a ${h(p.email)}. ${NOTA_CORREO}</p>`}</div>${datos}</div>`,
     `<a class="btn pequeno claro" href="#/gestion/personal${actual(p) ? '' : '/antiguas'}">← Personal</a><button class="btn pequeno rosa" data-gacc="borrar-persona" data-p="${p.id}">Borrar ficha</button>`);
@@ -1464,7 +1464,8 @@ function escuchar() {
       try {
         const bytes = new Uint8Array(await file.arrayBuffer()); if (!(bytes[0] === 0x25 && bytes[1] === 0x50)) throw new Error('no-pdf');
         const firmar = f.firmar.value === '1';
-        const d = { id: nuevoId('d'), tipo: firmar ? 'anexofirma' : 'anexoinfo', periodo: '', titulo: f.titulo.value.trim() || 'Anexo al contrato', persona: p.id, subido: Date.now(), estado: 'guardado', modo: 'cert' };
+        const de = f.de ? f.de.value : 'contrato';
+        const d = { id: nuevoId('d'), tipo: firmar ? 'anexofirma' : 'anexoinfo', anexoDe: de, periodo: '', titulo: f.titulo.value.trim() || 'Anexo', persona: p.id, subido: Date.now(), estado: 'guardado', modo: 'cert' };
         if (firmar) { const fs = await firmasPDF(bytes).catch(() => []); if (fs.length) d.firmasNEO = fs; }
         await ARCH.poner(d.id, bytes); g.docs.push(d); apuntar(`Ha subido «${d.titulo}» de ${nombreP(p)}`); guardar();
         flash = firmar ? 'Anexo subido. Fírmalo con el certificado de NEO y después envíaselo.' : 'Anexo subido. Cuando quieras, pulsa «Enviar por correo».';
