@@ -787,21 +787,21 @@ function vPersonal(pestana) {
   const g = D(); const antiguas = pestana === 'antiguas';
   const lista = g.personal.filter(p => antiguas ? !actual(p) : actual(p)).sort((a, b) => a.nombre.localeCompare(b.nombre));
   const chip = (d, t) => { const [c] = estadoDoc(d); return `<span class="g-doc-chip ${c}">${c === 'ok' ? '✓' : c === 'pend' ? '…' : '✗'} ${t}</span>`; };
-  const filas = lista.map(p => `<tr><td><a href="#/gestion/persona/${p.id}"><b>${h(nombreP(p))}</b></a><br><span class="nota">${h(p.puesto || '')}${p.proyecto ? ' · ' + h(p.proyecto) : ''}</span></td>
+  const filas = lista.map(p => `<tr><td><a href="#/gestion/persona/${p.id}"><b>${h(nombreP(p))}</b></a><br><span class="nota">${p.vinculo === 'voluntario' && !/volunt/i.test(p.puesto || '') ? 'Voluntaria · ' : ''}${h(p.puesto || '')}${p.proyecto ? ' · ' + h(p.proyecto) : ''}</span></td>
       <td><div class="g-doc-chips">${chip(ULTIMO(p.id, ['contrato']), 'Contrato')}${chip(ULTIMO(p.id, ['lopd']), 'LOPD')}${chip(ULTIMO(p.id, ['confidencialidad']), 'Confidencialidad')}${chip(ULTIMO(p.id, ['imagen']), 'Imagen')}</div></td>
       <td><a class="btn pequeno claro" href="#/gestion/persona/${p.id}">Ver ficha</a></td></tr>`).join('');
   return marco('personal', 'Personal', 'Cada persona con sus datos y lo que ha entregado o le falta.',
     `${mostrarFlash()}<div class="g-filtros"><a class="${antiguas ? '' : 'activo'}" href="#/gestion/personal">Trabajan ahora (${g.personal.filter(actual).length})</a><a class="${antiguas ? 'activo' : ''}" href="#/gestion/personal/antiguas">Han trabajado (${g.personal.filter(p => !actual(p)).length})</a></div>
     ${lista.length ? `<div class="tabla-caja"><table class="g-contratos"><thead><tr><th>Persona</th><th>Documentación</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>` : '<div class="vacio">No hay nadie en esta lista.</div>'}
     <p class="nota">✓ firmado · … en marcha · ✗ falta</p>`,
-    `<a class="btn rosa pequeno" href="#/gestion/persona/nueva">+ Añadir persona</a>`);
+    `<a class="btn claro pequeno" href="#/gestion/importar/personal">Añadir varias (Excel)</a> <a class="btn rosa pequeno" href="#/gestion/persona/nueva">+ Añadir persona</a>`);
 }
 function formPersona(p) {
   p = p || {};
   return `<form class="${p.id ? '' : 'bloque'} g-form" data-gform="persona" data-id="${h(p.id || '')}" style="gap:14px">${p.id ? '' : '<h3>Datos</h3>'}
     <div class="fila"><div class="campo"><label for="pe-n">Nombre</label><input id="pe-n" name="nombre" required value="${h(p.nombre)}"></div><div class="campo"><label for="pe-a">Apellidos</label><input id="pe-a" name="apellidos" required value="${h(p.apellidos)}"></div></div>
     <div class="fila"><div class="campo"><label for="pe-d">DNI o NIE (para reconocer sus nóminas)</label><input id="pe-d" name="dni" value="${h(p.dni)}" autocapitalize="characters"></div><div class="campo"><label for="pe-t">Teléfono</label><input id="pe-t" name="tel" type="tel" value="${h(p.tel)}"></div></div>
-    <div class="fila"><div class="campo"><label for="pe-e">Correo (para enviarle sus nóminas)</label><input id="pe-e" name="email" type="email" value="${h(p.email)}"></div><div class="campo"><label for="pe-pu">Puesto</label><input id="pe-pu" name="puesto" value="${h(p.puesto || 'Monitor/a')}"></div></div>
+    <div class="fila"><div class="campo"><label for="pe-e">Correo (para enviarle sus nóminas)</label><input id="pe-e" name="email" type="email" value="${h(p.email)}"></div><div class="campo"><label for="pe-pu">Puesto</label><input id="pe-pu" name="puesto" value="${h(p.puesto || 'Monitor/a')}"></div><div class="campo"><label for="pe-v">Relación con NEO</label><select id="pe-v" name="vinculo"><option value="trabajador">Persona trabajadora</option><option value="voluntario"${p.vinculo === 'voluntario' ? ' selected' : ''}>Voluntaria</option></select></div></div>
     <div class="fila"><div class="campo"><label for="pe-pr">Proyecto</label><input id="pe-pr" name="proyecto" value="${h(p.proyecto)}"></div><div class="campo"><label for="pe-i">Empezó</label><input id="pe-i" name="inicio" type="date" value="${p.inicio ? fISO(p.inicio) : fISO(Date.now())}"></div><div class="campo"><label for="pe-f">Terminó (si ya no trabaja)</label><input id="pe-f" name="fin" type="date" value="${p.fin ? fISO(p.fin) : ''}"></div></div>
     <label class="g-check"><input type="checkbox" name="info"${p.id ? (p.info ? ' checked' : '') : ' checked'}>Acepta recibir información de NEO (también cuando deje de trabajar)</label>
     ${p.id ? '' : '<label class="g-check"><input type="checkbox" name="alta" checked>Prepararle en su ficha los documentos de alta (recogida de datos, confidencialidad y cesión de imagen). No se envían hasta que pulséis «Enviar».</label>'}
@@ -871,7 +871,7 @@ function vSocios() {
     `${mostrarFlash()}<div class="tabla-caja"><table class="g-contratos"><thead><tr><th>Socio/a</th><th>Cuota ${a}</th><th>Alta</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>
     ${pend ? `<div class="g-barra"><span><b>${pend}</b> ${pend > 1 ? 'socios tienen' : 'socio tiene'} la cuota de ${a} pendiente.</span><a class="btn pequeno" href="#/gestion/envios/cuota">Enviarles un recordatorio</a></div>` : ''}
     <details class="g-ayuda"><summary>Cambiar la cuota anual</summary><form data-gform="cuota" class="g-mini-form"><label class="nota" for="cu-i">Importe (€)</label><input id="cu-i" name="importe" type="number" min="0" step="0.5" value="${g.cuota.importe}" style="width:110px;min-height:44px;border-radius:12px;border:2px solid var(--turquesa-borde);padding:6px 10px"><button class="btn pequeno" type="submit">Guardar</button></form></details>`,
-    `<a class="btn rosa pequeno" href="#/gestion/socio/nuevo">+ Nuevo socio o socia</a>`);
+    `<a class="btn claro pequeno" href="#/gestion/importar/socios">Añadir varios (Excel)</a> <a class="btn rosa pequeno" href="#/gestion/socio/nuevo">+ Nuevo socio o socia</a>`);
 }
 function formSocio(s) {
   s = s || {};
@@ -982,6 +982,104 @@ G.vFirmar = function (tok) {
 };
 
 /* ---------- rutas y enganches con el aula ---------- */
+
+/* ---------- Altas de varias personas a la vez (Excel, CSV o pegado desde Excel) ---------- */
+async function libXLSX() { await script(CDN + 'xlsx/0.18.5/xlsx.full.min.js'); return window.XLSX; }
+const COLS_IMP = {
+  personal: [['nombre', 'Nombre'], ['apellidos', 'Apellidos'], ['dni', 'DNI/NIE'], ['email', 'Correo'], ['tel', 'Teléfono'], ['vinculo', 'Tipo (trabajador o voluntario)'],
+    ['puesto', 'Puesto'], ['proyecto', 'Proyecto'], ['inicio', 'Fecha de inicio'], ['fin', 'Fecha de fin (si ya no está)'], ['info', 'Acepta información (sí/no)']],
+  socios: [['nombre', 'Nombre'], ['apellidos', 'Apellidos'], ['dni', 'DNI/NIE'], ['email', 'Correo'], ['tel', 'Teléfono'], ['direccion', 'Dirección'],
+    ['alta', 'Socio/a desde (fecha)'], ['pagada', `Cuota ${new Date().getFullYear()} pagada (sí/no)`], ['info', 'Acepta información (sí/no)']]
+};
+const ALIAS_IMP = { completo: /^(nombre y apellidos|nombre completo|apellidos y nombre|apellidos, nombre)$/, nombre: /^nombre$/, apellidos: /^(primer )?apellidos?$/,
+  dni: /^(dni|nif|nie|documento)/, email: /(correo|e-?mail)/, tel: /(telefono|movil|tlf|whatsapp)/, vinculo: /^(tipo|vinculo|relacion)/, puesto: /^(puesto|cargo|categoria)/,
+  proyecto: /^proyecto/, fin: /(fecha de fin|^fin\b|termino|fecha de baja|^baja)/, inicio: /(inicio|empezo|^alta$|fecha de alta)/, direccion: /(direccion|domicilio)/,
+  alta: /(socio\/?a? desde|^alta$|fecha de alta|^fecha$)/, pagada: /(cuota|pagad)/, info: /(acepta|informacion|consentimiento)/ };
+let importacion = null; /* { tipo, filas: [{ datos, estado, motivo }], preparar } */
+const siNo = v => /^(s|si|sí|x|1|true|yes|y)$/i.test(String(v).trim());
+function fechaImp(v) {
+  if (v instanceof Date && !isNaN(v)) return v.getTime();
+  if (typeof v === 'number' && v > 20000 && v < 80000) return Math.round((v - 25569) * 864e5);
+  const t = String(v || '').trim(); if (!t) return null;
+  let m = t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/); if (m) { const y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; return new Date(y, +m[2] - 1, +m[1], 12).getTime(); }
+  m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return new Date(+m[1], +m[2] - 1, +m[3], 12).getTime();
+  return null;
+}
+function leerFilasImp(tipo, matriz) {
+  const filas = matriz.map(r => r.map(c => c instanceof Date ? c : typeof c === 'number' ? c : String(c == null ? '' : c).trim())).filter(r => r.some(c => c !== ''));
+  if (!filas.length) return [];
+  const claves = COLS_IMP[tipo].map(c => c[0]);
+  const cab = filas[0].map(c => sinTildes(String(c)));
+  const conCab = cab.some(c => ALIAS_IMP.nombre.test(c) || ALIAS_IMP.completo.test(c));
+  const mapa = conCab ? cab.map(c => ['completo', ...claves].find(k => ALIAS_IMP[k] && ALIAS_IMP[k].test(c)) || null) : claves;
+  const g = D(); const vistos = new Set();
+  return (conCab ? filas.slice(1) : filas).map(r => {
+    const x = {}; mapa.forEach((k, i) => { if (k && r[i] !== undefined && r[i] !== '' && x[k] === undefined) x[k] = r[i]; });
+    if (x.completo && !x.nombre) { const t = String(x.completo).trim(); if (t.includes(',')) { const [a, n] = t.split(','); x.nombre = n.trim(); x.apellidos = a.trim(); } else { const [n, ...a] = t.split(/\s+/); x.nombre = n; x.apellidos = a.join(' '); } }
+    const d = { nombre: String(x.nombre || '').trim(), apellidos: String(x.apellidos || '').trim(), dni: String(x.dni || '').toUpperCase().replace(/[\s.-]/g, ''),
+      email: String(x.email || '').trim().toLowerCase(), tel: String(x.tel || '').trim(), info: x.info === undefined ? true : siNo(x.info) };
+    if (tipo === 'personal') Object.assign(d, { vinculo: /volunt/i.test(String(x.vinculo || '')) ? 'voluntario' : 'trabajador', puesto: String(x.puesto || '').trim(), proyecto: String(x.proyecto || '').trim(), inicio: fechaImp(x.inicio) || Date.now(), fin: fechaImp(x.fin) });
+    else Object.assign(d, { direccion: String(x.direccion || '').trim(), alta: fechaImp(x.alta) || Date.now(), pagada: x.pagada !== undefined && siNo(x.pagada) });
+    if (!d.puesto && tipo === 'personal') d.puesto = d.vinculo === 'voluntario' ? 'Voluntario/a' : 'Monitor/a';
+    const fila = { datos: d, estado: 'nueva', motivo: '' };
+    const lista = tipo === 'personal' ? g.personal : g.socios;
+    const clave = d.dni || (d.email && tipo === 'socios' ? d.email : '') || sinTildes(d.nombre + ' ' + d.apellidos);
+    if (!d.nombre) { fila.estado = 'error'; fila.motivo = 'Falta el nombre'; }
+    else if (d.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) { fila.estado = 'error'; fila.motivo = 'El correo no es válido'; }
+    else if (lista.some(o => (d.dni && o.dni === d.dni) || (tipo === 'socios' && d.email && o.email === d.email) || (!d.dni && sinTildes(o.nombre + ' ' + o.apellidos) === sinTildes(d.nombre + ' ' + d.apellidos)))) { fila.estado = 'repetida'; fila.motivo = 'Ya está dada de alta'; }
+    else if (vistos.has(clave)) { fila.estado = 'repetida'; fila.motivo = 'Repetida en el archivo'; }
+    vistos.add(clave);
+    return fila;
+  });
+}
+function vImportar(tipo) {
+  tipo = tipo === 'socios' ? 'socios' : 'personal';
+  const quien = tipo === 'socios' ? 'socios y socias' : 'personas trabajadoras o voluntarias';
+  const imp = importacion && importacion.tipo === tipo ? importacion : null;
+  const nuevas = imp ? imp.filas.filter(f => f.estado === 'nueva').length : 0;
+  const col = COLS_IMP[tipo];
+  const vista = imp ? `<section class="bloque g-destacado"><h3>3. Revisa y añade</h3>
+      <p>${nuevas ? `<b>${nuevas}</b> nueva${nuevas > 1 ? 's' : ''} para añadir.` : 'No hay ninguna nueva para añadir.'}${imp.filas.length - nuevas ? ` ${imp.filas.length - nuevas} no se añadirá${imp.filas.length - nuevas > 1 ? 'n' : ''} (mira el motivo).` : ''}</p>
+      <div class="tabla-caja"><table><thead><tr><th></th><th>Nombre</th><th>DNI</th><th>Correo</th><th>${tipo === 'socios' ? `Cuota ${ANIO()}` : 'Tipo'}</th></tr></thead><tbody>
+      ${imp.filas.map(f => `<tr class="${f.estado === 'nueva' ? '' : 'g-baja'}"><td>${f.estado === 'nueva' ? '<span class="g-estado e-firmado">✓ Nueva</span>' : `<span class="g-estado e-revisa">${h(f.motivo)}</span>`}</td>
+        <td><b>${h(f.datos.nombre)} ${h(f.datos.apellidos)}</b></td><td>${h(f.datos.dni || '—')}</td><td>${h(f.datos.email || '—')}</td>
+        <td>${tipo === 'socios' ? (f.datos.pagada ? 'Pagada' : 'Pendiente') : f.datos.vinculo === 'voluntario' ? 'Voluntario/a' : 'Trabajador/a'}</td></tr>`).join('')}</tbody></table></div>
+      ${tipo === 'personal' && nuevas ? `<label class="g-check"><input type="checkbox" data-imp-preparar${imp.preparar ? ' checked' : ''}>Prepararles en su ficha los documentos de alta (LOPD, confidencialidad e imagen), sin enviarlos</label>` : ''}
+      <div class="acciones">${nuevas ? `<button class="btn rosa" data-gacc="importar-ya">Añadir ${nuevas} ${tipo === 'socios' ? (nuevas > 1 ? 'socios' : 'socio/a') : (nuevas > 1 ? 'personas' : 'persona')}</button>` : ''}<button class="btn claro" data-gacc="importar-borrar">Empezar de nuevo</button></div>
+      <p class="aviso-error" data-error hidden></p></section>` : '';
+  const cuerpo = `${mostrarFlash()}
+    <section class="bloque"><h3>1. Prepara la lista en Excel</h3>
+      <p>Una fila por ${tipo === 'socios' ? 'socio o socia' : 'persona'}, con estas columnas (solo el nombre es obligatorio):</p>
+      <p class="nota">${col.map(c => h(c[1])).join(' · ')}</p>
+      <div class="acciones"><button class="btn pequeno claro" data-gacc="plantilla-imp" data-t="${tipo}">Descargar la plantilla de Excel</button></div>
+      <p class="nota">Si ya tenéis una lista, vale tal cual: se reconocen las columnas por su título (Nombre, Apellidos, DNI, Correo, Teléfono…).</p></section>
+    <section class="bloque"><h3>2. Súbela</h3>
+      <label class="btn rosa g-subir">Elegir archivo (Excel o CSV)<input type="file" accept=".xlsx,.xls,.csv,.ods,text/csv" data-importar="${tipo}" hidden></label>
+      <details class="g-ayuda"><summary>O pega las filas copiadas del Excel</summary>
+        <textarea data-imp-texto rows="6" style="width:100%;margin-top:8px" placeholder="Copia las filas en Excel (con la fila de títulos) y pégalas aquí"></textarea>
+        <div class="acciones"><button class="btn pequeno" data-gacc="pegar-imp" data-t="${tipo}">Leer lo pegado</button></div></details>
+      <p class="aviso-error" data-error="imp" hidden></p></section>
+    ${vista}`;
+  return marco(tipo === 'socios' ? 'socios' : 'personal', `Añadir varios ${tipo === 'socios' ? 'socios' : 'a la vez'}`, `Da de alta de una vez a ${quien} desde una lista de Excel.`, cuerpo,
+    `<a class="btn pequeno claro" href="#/gestion/${tipo === 'socios' ? 'socios' : 'personal'}">← Volver</a>`);
+}
+async function importarYa(boton) {
+  const imp = importacion; if (!imp) return; const g = D(); const nuevas = imp.filas.filter(f => f.estado === 'nueva');
+  boton.disabled = true; boton.textContent = 'Añadiendo…'; let docs = 0;
+  for (const [i, f] of nuevas.entries()) {
+    const d = f.datos;
+    if (imp.tipo === 'personal') {
+      const p = Object.assign({ id: nuevoId('p') }, d); g.personal.push(p);
+      if (imp.preparar) { boton.textContent = `Preparando documentos ${i + 1} de ${nuevas.length}…`; try { const r = await prepararAlta(p, false); docs += r.n; } catch (e) {} }
+    } else {
+      const { pagada, ...resto } = d;
+      g.socios.push(Object.assign({ id: nuevoId('s'), activo: true, pagos: pagada ? [{ id: nuevoId('pg'), anio: ANIO(), importe: g.cuota.importe, fecha: Date.now(), forma: 'Registrada al importar' }] : [] }, resto));
+    }
+  }
+  apuntar(`Ha añadido ${nuevas.length} ${imp.tipo === 'socios' ? 'socios desde una lista' : 'personas desde una lista'}`); guardar();
+  flash = `${nuevas.length} ${imp.tipo === 'socios' ? (nuevas.length > 1 ? 'socios añadidos' : 'socio/a añadido/a') : (nuevas.length > 1 ? 'personas añadidas' : 'persona añadida')}.${docs ? ` ${docs} documentos de alta preparados en sus fichas (sin enviar).` : ''}`;
+  const destino = imp.tipo === 'socios' ? '#/gestion/socios' : '#/gestion/personal'; importacion = null; ir(destino);
+}
 G.ruta = function (partes, us) {
   const [a, b, c] = partes;
   if (a !== 'gestion') return null;
@@ -994,6 +1092,7 @@ G.ruta = function (partes, us) {
   if (b === 'personal') return vPersonal(c);
   if (b === 'persona') return vPersona(c);
   if (b === 'socios') return vSocios();
+  if (b === 'importar') return vImportar(c);
   if (b === 'socio') return vSocio(c);
   if (b === 'envios') { if (c && GRUPOS[c]) grupoInicial = c; return vEnvios(); }
   return vContratos();
@@ -1156,6 +1255,23 @@ function escuchar() {
     const wa = ev.target.closest('[data-wa]'); if (wa) { wa.classList.add('hecho'); wa.textContent = '✓ ' + wa.textContent.replace(/^✓ /, ''); return; }
     const el = ev.target.closest('[data-gacc]'); if (!el) return;
     const acc = el.dataset.gacc; const g = D();
+    if (acc === 'plantilla-imp') {
+      const t = el.dataset.t; libXLSX().then(X => {
+        const ws = X.utils.aoa_to_sheet([COLS_IMP[t].map(c => c[1])]); ws['!cols'] = COLS_IMP[t].map(c => ({ wch: Math.max(14, c[1].length + 2) }));
+        const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, t === 'socios' ? 'Socios' : 'Personal');
+        X.writeFile(wb, t === 'socios' ? 'Plantilla socios NEO.xlsx' : 'Plantilla personal NEO.xlsx');
+      }).catch(() => alert('No se pudo preparar la plantilla. Comprueba la conexión.'));
+      return;
+    }
+    if (acc === 'pegar-imp') {
+      const t = el.dataset.t; const txt = (document.querySelector('[data-imp-texto]') || {}).value || '';
+      const lineas = txt.split(/\r?\n/).filter(x => x.trim()); const sep = lineas.some(x => x.includes('\t')) ? '\t' : lineas.some(x => x.includes(';')) ? ';' : ',';
+      importacion = { tipo: t, filas: leerFilasImp(t, lineas.map(x => x.split(sep))), preparar: false };
+      if (!importacion.filas.length) { importacion = null; flash = 'No hemos encontrado ninguna fila. Copia las filas del Excel y pégalas.'; }
+      A.pintar(true); return;
+    }
+    if (acc === 'importar-borrar') { importacion = null; A.pintar(true); return; }
+    if (acc === 'importar-ya') { importarYa(el); return; }
     if (acc === 'ver-version') { ev.preventDefault(); verOriginal = el.dataset.v === '0'; A.pintar(true); return; }
     if (acc === 'firmar-neo' || acc === 'firmar-yo-cert') {
       const d = documento(el.dataset.doc); const caja = app.querySelector(`[data-error="${d.id}"]`); const txt = el.textContent;
@@ -1245,6 +1361,18 @@ function escuchar() {
   app.addEventListener('change', ev => {
     const t = ev.target; const g = D();
     if (t.matches('[data-subir-contratos]')) { subirContratos([...t.files]); return; }
+    if (t.matches('[data-imp-preparar]')) { if (importacion) importacion.preparar = t.checked; return; }
+    if (t.matches('[data-importar]') && t.files[0]) {
+      const tipo = t.dataset.importar; const file = t.files[0]; const caja = document.querySelector('[data-error="imp"]');
+      libXLSX().then(async X => {
+        const wb = X.read(new Uint8Array(await file.arrayBuffer()), { type: 'array', cellDates: true });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        importacion = { tipo, filas: leerFilasImp(tipo, X.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' })), preparar: false };
+        if (!importacion.filas.length) { importacion = null; throw new Error('vacio'); }
+        A.pintar(true);
+      }).catch(e => { if (caja) { caja.hidden = false; caja.textContent = e.message === 'vacio' ? 'El archivo no tiene filas.' : 'No se pudo leer el archivo. Guárdalo como Excel (.xlsx) o CSV y vuelve a probar.'; } });
+      return;
+    }
     if (t.matches('[data-subir-contrato-p]') && t.files[0]) { subirContratoPara(t.dataset.subirContratoP, t.files[0]).then(() => A.pintar(true)); return; }
     if (t.matches('[data-cfg]')) { g.config[t.dataset.cfg] = t.value.trim(); guardar(); return; }
     const l = g.lotes.find(x => location.hash === '#/gestion/lote/' + x.id); if (!l) return;
@@ -1336,7 +1464,7 @@ function escuchar() {
     if (tipo === 'persona') {
       const id = f.dataset.id; const dni = f.dni.value.trim().toUpperCase().replace(/[\s.-]/g, '');
       if (dni && g.personal.some(p => p.dni === dni && p.id !== id)) { error(f, 'Ya hay una persona con ese DNI.'); return; }
-      const datos = { nombre: f.nombre.value.trim(), apellidos: f.apellidos.value.trim(), dni, tel: f.tel.value.trim(), email: f.email.value.trim(), puesto: f.puesto.value.trim(), proyecto: f.proyecto.value.trim(), inicio: deISO(f.inicio.value), fin: deISO(f.fin.value), info: f.info.checked };
+      const datos = { nombre: f.nombre.value.trim(), apellidos: f.apellidos.value.trim(), dni, tel: f.tel.value.trim(), email: f.email.value.trim(), puesto: f.puesto.value.trim(), proyecto: f.proyecto.value.trim(), inicio: deISO(f.inicio.value), fin: deISO(f.fin.value), info: f.info.checked, vinculo: f.vinculo ? f.vinculo.value : 'trabajador' };
       if (id) { Object.assign(persona(id), datos); apuntar(`Ha actualizado la ficha de ${datos.nombre} ${datos.apellidos}`); guardar(); flash = 'Cambios guardados.'; A.pintar(true); return; }
       const p = Object.assign({ id: nuevoId('p') }, datos); g.personal.push(p);
       apuntar(`Ha añadido a ${nombreP(p)} al personal`); guardar(); flash = 'Persona añadida.';
